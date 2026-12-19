@@ -7,10 +7,22 @@ const SUPABASE_URL =
   process.env.SUPABASE_INTERNAL_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
+/**
+ * The sign-in cookie's name. Supabase names it after the API's hostname
+ * (`sb-<first part>-auth-token`). The browser signs in through the public address
+ * (192.168.x.x:8000 → `sb-192-…`) while this server talks to `kong:8000`
+ * (→ `sb-kong-…`). Left to the default, the server never finds the session and
+ * every sign-in bounces back to /login. So always use the browser's name.
+ */
+export const AUTH_COOKIE = {
+  name: `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`,
+};
+
 export async function createClient() {
   const cookieStore = await cookies();
 
   return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookieOptions: AUTH_COOKIE,
     cookies: {
       getAll() {
         return cookieStore.getAll();

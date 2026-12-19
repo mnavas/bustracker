@@ -91,98 +91,100 @@ After answering, the wizard:
 - Builds and starts all services (a few minutes the first time),
 - Creates the database, your company, and your admin account.
 
-When it finishes you'll see something like:
+When it finishes it prints the links to open (also shown by `./bustracker start`, and any time
+with `./bustracker hostname`):
 
 ```
 ✓ BusTracker is running!
 
-  Dashboard: http://your-server:3000/dashboard
-  Studio:    http://your-server:3001
+  This computer:   http://localhost:3000
+  On your network: http://192.168.1.20:3000      ← open this one from other computers and phones
+  Database admin:  http://localhost:3001
 ```
 
-Open the Dashboard link and log in.
+Open the link and sign in with the admin email and password you just chose. There is no public
+sign-up: only accounts created with the wizard or `./bustracker add-admin` can open the dashboard.
 
 ---
 
 ## Step 3 — Configure your company
 
-Go to **Settings** in the dashboard. Everything here is yours to control:
+Open **Settings**. It's grouped so you can read it top to bottom:
 
-| Setting | What it does |
+| Group | What it does |
 |---|---|
-| **Company info** | Name, timezone, contact. |
-| **Approach radius / ETA** | How near the bus must be to a child's home before parents get the "approaching" alert (default 800 m, or 5 minutes away). |
-| **Arrival radius / dwell** | How close (and for how long) the bus must be to the home to record a pickup/drop-off (default 60 m, 15 s). |
-| **Notifications** | Which events alert parents: approaching, on board, dropped off, run started. |
-| **Require guardian accounts** | On by default — children's data is only reachable through a verified parent account. |
-| **Trail retention** | How many days the per-run GPS trail is kept before it is purged (default 30). |
+| **Your company** | Name, contact, and timezone (it decides what "today" means on the Today page). |
+| **Alerts to parents** | Which events alert parents: run started, bus near home, on board, dropped off. Plus quiet hours. |
+| **Near home** | How near the bus must be before parents hear "approaching" (default 800 m or 5 minutes away), and how close, for how long, counts as arrived (default 60 m, 15 s). |
+| **Privacy** | Require guardian accounts, how many days the bus trail is kept (default 30), and when a bus counts as "no signal". |
 
-> Parent accounts are email-verified. Configure SMTP so verification emails can be sent — see
-> [admin.md](admin.md).
+If the dashboard warns that its address is one phones can't open (`localhost` or `127.x`), fix it now
+with [admin.md → server address](admin.md#the-server-address) before you pair any phone.
 
----
-
-## Step 4 — Register schools, buses and drivers
-
-Go to **Fleet**:
-
-- **Schools** — the schools you serve (name, address, location).
-- **Buses** — plate, make/model, color, capacity, photo.
-- **Drivers** — name, photo, licence, phone. (Optionally register **monitors/aides** who ride along.)
+The **Overview** page has a "Get the buses rolling" checklist that follows the next steps and ticks
+them off as you go.
 
 ---
 
-## Step 5 — Register students and guardians
+## Step 4 — Add your schools
 
-Go to **Students**:
+Open **Schools** → **Add a school**: name, address, and **click the map** where the school is (drag
+the pin to adjust). The school pin is where every route of that school starts or ends.
 
-- **Students** — name, photo, school, grade, and their **home pinned on the map** (this home is the
-  stop the bus drives to, and the point that drives alerts). Add any **care notes** the driver needs
-  (e.g. an allergy).
-- **Guardians** — each parent/tutor's name, phone, email, and relationship. Link guardians to their
-  children (a child can have several guardians; a guardian several children), and send each an
-  **invite** to the parent app.
+---
+
+## Step 5 — Add buses, drivers and monitors
+
+Open **Buses & staff**. Three tabs:
+
+- **Buses** — plate, make/model, colour, seats. Pick each bus's usual driver from the list next to it.
+- **Drivers** — name, licence, phone.
+- **Monitors** (optional) — adults who ride along with the children.
+
+**Suspend** takes a bus or person out of service without deleting their history.
+
+---
+
+## Step 6 — Add students and their guardians
+
+Open **Students** → **Add a student**: name, school, grade/class, and **click the map on the
+child's home**. That pin is the bus stop and what drives every "bus is near" alert, so zoom in and
+get it right. Addresses are never sent to an outside map service; you place the pin yourself.
+
+After saving, the student's page opens with the **Guardians** form ready: add each parent/tutor
+(name, relationship, phone, email). The first one becomes the main contact. Chips on each guardian
+switch **Main contact**, **Gets alerts** and **Can pick up** on and off.
+
+**Students → Needs attention** lists every child still missing a home pin or a guardian.
 
 See [routes-students-guardians.md](routes-students-guardians.md).
 
 ---
 
-## Step 6 — Build routes, schedules and contracts
+## Step 7 — Build your routes
 
-Go to **Routes**:
+Open **Routes** → **New route**: name, school, **direction** (to school, home, or both ways), the
+days it runs, the morning and/or afternoon departure time, and the usual bus, driver and monitor.
 
-- Create a **route** serving one school, with a **direction**: *to school*, *from school*, or
-  *round* (both).
-- Assign students to the route **per leg**, in pickup order. Each student's home is their stop; you
-  can set a **different drop-off destination** for a return leg, and limit a student to certain
-  **days of the week**.
-- Set the **schedule** (days + departure times) and mark holidays on the **service calendar**.
-- Record each student's **service contract** (one-way, round-trip, or an academy return that follows
-  the academy schedule).
+Saving opens the route. Add students one by one; each goes to the end of the run, and the **Earlier
+/ Later** arrows set the pick-up order. A student can ride only some days (the days chip on each
+stop). The map beside the list shows the order as numbered pins.
+
+Then check **Today**: it lists every run of any weekday, with its bus, driver and children in order.
 
 See [routes-students-guardians.md](routes-students-guardians.md).
 
 ---
 
-## Step 7 — Pair buses and invite parents
+## Step 8 — Check before going live
 
-- Generate a **pairing QR** for each bus/driver. The driver scans it once in the driver app to link
-  their phone to your server and their bus.
-- Send each guardian their **parent-app invite**; they create/verify their account and immediately
-  see their own child(ren).
+1. **Students → Needs attention** is empty: every child has a home pin and a guardian.
+2. Each route's map shows its pins in a sensible order.
+3. **Today**, on each weekday tab, shows the runs you expect with the right bus and driver.
+4. From another computer or a phone on your network, open the "On your network" link.
 
----
-
-## Step 8 — Test before going live
-
-1. Open the Dashboard and confirm your schools, buses, drivers, students, routes and schedules look
-   right.
-2. Pair one driver phone, start a run, and confirm the bus appears on the **Live Map** with a recent
-   update time.
-3. From a parent account, confirm you can see that run's bus and (on a day the child rides) an ETA to
-   the home.
-4. Drive near a seeded home and confirm the approach/arrival events are recorded under
-   **Runs & Attendance**.
+The driver app (live bus positions, automatic pick-ups) and the parent app arrive in v0.2 and v0.3;
+until then the **Live map** shows buses only once a driver app reports in.
 
 ---
 
@@ -199,7 +201,6 @@ power loss. Wait a couple of minutes after the machine starts, then check the Da
 - Schools, buses, students, guardians, routes, contracts, pairing → [routes-students-guardians.md](routes-students-guardians.md)
 - Backups, updates, SMTP, push, troubleshooting, CLI → [admin.md](admin.md)
 
-> **Note on availability (v0.0.0):** the self-hosted stack, the management CLI, the full database
-> schema, and the admin dashboard skeleton are in place. The roster/route screens, the proximity
-> engine, parent alerts, and the two mobile apps roll out across v0.1+. This guide describes the full
-> product so your setup is ready as each piece lands.
+> **What works in v0.1.0:** the dashboard for schools, buses, drivers, monitors, students with home
+> pins, guardians, routes with pick-up order and days, the Today schedule, the live map, and settings.
+> Pairing phones, the driver app, the parent app and alerts come in v0.2 and v0.3.

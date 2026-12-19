@@ -7,24 +7,27 @@
   <meta name="description" content="Self-hosted, door-to-door school-bus tracking, automatic attendance and parent alerts. One install = one transport company. Parents see their child's bus live; pickups and drop-offs are recorded by the bus's distance to each home." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="icon" href="public/favicon.svg" type="image/svg+xml" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bus:#f6b900; --bus-dark:#d99e00; --bus-pale:#fff4d1; --ink:#1a1403; --navy:#0f172a;
+      --bus:#f6b900; --bus-dark:#dda500; --bus-pale:#fff1c2; --ink:#1a1403; --navy:#0f1630; --night-2:#161f40; --night-line:#2a3760;
       --gray-50:#f8fafc; --gray-100:#f1f5f9; --gray-200:#e2e8f0; --gray-400:#94a3b8;
       --gray-600:#475569; --gray-800:#1e293b; --white:#fff; --radius:14px; --maxw:1080px;
     }
     html { scroll-behavior: smooth; }
-    body { font-family:'Inter',system-ui,sans-serif; color:var(--gray-800); background:var(--white); line-height:1.6; }
+    body { font-family:'Figtree',system-ui,sans-serif; color:var(--gray-800); background:#f5f3ee; line-height:1.6; }
+    .mono { font-family:'JetBrains Mono',ui-monospace,monospace; }
     .wrap { max-width:var(--maxw); margin:0 auto; padding:0 1.25rem; }
-    h1,h2,h3 { color:var(--navy); line-height:1.2; }
+    h1,h2,h3 { color:var(--navy); line-height:1.15; font-family:'Lexend',system-ui,sans-serif; letter-spacing:-.01em; }
     a { color:inherit; }
     nav { position:sticky; top:0; z-index:100; background:rgba(255,255,255,.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--gray-200); }
     .nav-inner { height:62px; display:flex; align-items:center; justify-content:space-between; }
     .nav-brand { display:flex; align-items:center; gap:10px; text-decoration:none; }
-    .nav-brand .mark { width:30px; height:30px; border-radius:8px; background:var(--bus); color:var(--ink); font-weight:800; display:grid; place-items:center; font-size:.9rem; }
-    .nav-brand strong { font-size:1.1rem; color:var(--navy); }
+    .nav-brand .mark { width:32px; height:32px; border-radius:9px; display:block; }
+    .nav-brand strong { font-family:'Lexend',sans-serif; font-size:1.15rem; color:var(--navy); }
+    .nav-brand strong em { font-style:normal; color:var(--bus-dark); }
     .nav-links { display:flex; align-items:center; gap:1.75rem; }
     .nav-links a { text-decoration:none; font-size:.9rem; font-weight:500; color:var(--gray-600); transition:color .15s; }
     .nav-links a:hover { color:var(--navy); }
@@ -38,30 +41,40 @@
     .nav-mobile a { text-decoration:none; font-size:.95rem; font-weight:500; color:var(--gray-600); padding:.7rem 0; border-bottom:1px solid var(--gray-100); }
     .nav-mobile a:last-child { border-bottom:none; }
     .btn { display:inline-flex; align-items:center; gap:6px; padding:.6rem 1.25rem; border-radius:9px; font-size:.9rem; font-weight:600; text-decoration:none; transition:all .15s; border:none; cursor:pointer; }
-    .btn-primary { background:var(--bus); color:var(--ink); }
+    .btn-primary { background:var(--bus); color:var(--ink); box-shadow:0 8px 24px -8px rgba(246,185,0,.6); }
     .btn-primary:hover { background:var(--bus-dark); }
     .btn-outline { background:transparent; color:var(--navy); border:1.5px solid var(--gray-200); }
     .btn-outline:hover { border-color:var(--bus-dark); }
-    .hero { background:linear-gradient(165deg,var(--bus-pale) 0%,var(--white) 62%); padding:5.5rem 0 4.5rem; text-align:center; }
-    .hero h1 { font-size:clamp(2rem,5vw,3.1rem); font-weight:800; letter-spacing:-.02em; }
-    .hero p.lede { max-width:640px; margin:1.1rem auto 0; font-size:1.12rem; color:var(--gray-600); }
+    .hero { position:relative; overflow:hidden; color:#c9d1ea; padding:5rem 0 0; text-align:center;
+      background: radial-gradient(900px 420px at 80% 110%, rgba(246,185,0,.22), transparent 60%), radial-gradient(700px 400px at 10% -10%, rgba(91,124,255,.25), transparent 60%), linear-gradient(180deg,#0f1630 0%,#121b3a 100%); }
+    .hero::after { content:""; position:absolute; left:0; right:0; bottom:0; height:8px; background:linear-gradient(var(--bus) 0 3px, var(--navy) 3px 5px, var(--bus) 5px 8px); }
+    .hero h1 { color:#fff; font-size:clamp(2.1rem,5vw,3.4rem); font-weight:800; letter-spacing:-.02em; max-width:860px; margin:0 auto; }
+    .hero h1 em { font-style:normal; color:var(--bus); }
+    .hero p.lede { max-width:660px; margin:1.2rem auto 0; font-size:1.12rem; color:#aab4d4; }
+    .hero .pill { background:rgba(255,255,255,.06); border-color:var(--night-line); color:var(--bus); font-family:'JetBrains Mono',monospace; letter-spacing:.08em; text-transform:uppercase; font-size:.72rem; }
+    .hero .btn-outline { color:#fff; border-color:var(--night-line); }
+    .hero .btn-outline:hover { border-color:var(--bus); }
+    .hero-shot { position:relative; max-width:980px; margin:3rem auto 0; padding:0 1.25rem; }
+    .hero-shot img { display:block; width:100%; height:auto; border-radius:16px 16px 0 0; border:1px solid var(--night-line); border-bottom:none; box-shadow:0 -20px 80px -20px rgba(246,185,0,.25), 0 30px 80px rgba(0,0,0,.5); }
+    .hero-shot .tag { position:absolute; right:3rem; top:-18px; background:var(--bus); color:var(--ink); font-weight:700; font-size:.82rem; padding:.45rem .9rem; border-radius:999px; box-shadow:0 10px 30px rgba(246,185,0,.35); }
     .hero .cta { display:flex; gap:.8rem; justify-content:center; flex-wrap:wrap; margin-top:2rem; }
     .pill { display:inline-block; background:var(--white); border:1px solid var(--gray-200); color:var(--gray-600); font-size:.8rem; font-weight:600; padding:.3rem .85rem; border-radius:999px; margin-bottom:1.25rem; }
     section { padding:4.25rem 0; }
-    section.alt { background:var(--gray-50); border-top:1px solid var(--gray-100); border-bottom:1px solid var(--gray-100); }
+    section.alt { background:var(--white); border-top:1px solid #ece8de; border-bottom:1px solid #ece8de; }
     .sec-head { text-align:center; max-width:640px; margin:0 auto 2.5rem; }
     .sec-head h2 { font-size:clamp(1.5rem,3.5vw,2rem); font-weight:800; }
     .sec-head p { color:var(--gray-600); margin-top:.6rem; }
     .grid { display:grid; gap:1.1rem; }
     .cols-3 { grid-template-columns:repeat(3,1fr); }
     .cols-2 { grid-template-columns:repeat(2,1fr); }
-    .card { background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius); padding:1.5rem; }
+    .card { background:var(--white); border:1px solid #e7e2d6; border-radius:var(--radius); padding:1.5rem; transition:transform .2s, box-shadow .2s; }
+    .card:hover { transform:translateY(-3px); box-shadow:0 18px 40px -24px rgba(15,22,48,.35); }
     .card .ic { width:42px; height:42px; border-radius:10px; background:var(--bus-pale); color:var(--ink); display:grid; place-items:center; font-size:1.3rem; margin-bottom:.9rem; }
     .card h3 { font-size:1.05rem; }
     .card p { color:var(--gray-600); font-size:.94rem; margin-top:.4rem; }
     .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; }
     .step { background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius); padding:1.5rem; }
-    .step .n { width:32px; height:32px; border-radius:999px; background:var(--bus); color:var(--ink); font-weight:800; display:grid; place-items:center; margin-bottom:.8rem; }
+    .step .n { width:34px; height:34px; border-radius:999px; background:var(--bus); color:var(--ink); font-family:'JetBrains Mono',monospace; font-weight:700; display:grid; place-items:center; margin-bottom:.8rem; box-shadow:0 0 0 4px var(--bus-pale); }
     .step h3 { font-size:1.02rem; }
     .step p { color:var(--gray-600); font-size:.93rem; margin-top:.35rem; }
     .support-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; }
@@ -77,20 +90,34 @@
     footer a:hover { color:var(--bus); }
     footer .f-links { display:flex; gap:1.5rem; flex-wrap:wrap; }
     footer .brand { display:flex; align-items:center; gap:10px; color:var(--white); font-weight:700; }
-    footer .mark { width:26px; height:26px; border-radius:7px; background:var(--bus); color:var(--ink); display:grid; place-items:center; font-weight:800; font-size:.8rem; }
+    footer .mark { width:28px; height:28px; border-radius:8px; display:block; }
+    footer { border-top:8px solid transparent; border-image:linear-gradient(var(--bus) 0 3px, var(--navy) 3px 5px, var(--bus) 5px 8px) 8; }
     footer small { color:#64748b; }
+    .shots { display:grid; grid-template-columns:repeat(2,1fr); gap:1.6rem; }
+    .shot { margin:0; }
+    .shot img { display:block; width:100%; height:auto; border-radius:12px; border:1px solid #e2ddd0; box-shadow:0 24px 50px -30px rgba(15,22,48,.45); }
+    .shot figcaption { margin-top:.75rem; font-size:.94rem; color:var(--gray-600); }
+    .shot figcaption b { color:var(--navy); font-family:'Lexend',sans-serif; }
+    .status { display:grid; grid-template-columns:repeat(4,1fr); gap:.8rem; margin-top:2.5rem; }
+    .status div { background:var(--white); border:1px solid #e7e2d6; border-radius:12px; padding:1rem 1.1rem; font-size:.9rem; color:var(--gray-600); }
+    .status b { display:block; font-family:'JetBrains Mono',monospace; color:var(--navy); font-size:.82rem; margin-bottom:.2rem; }
+    .status .now { background:var(--navy); color:#c9d1ea; border-color:var(--navy); }
+    .status .now b { color:var(--bus); }
     @media (max-width:820px) {
       .nav-links { display:none; } .nav-hamburger { display:flex; }
-      .cols-3, .cols-2, .steps, .support-grid { grid-template-columns:1fr; }
+      .cols-3, .cols-2, .steps, .support-grid, .shots { grid-template-columns:1fr; }
+      .status { grid-template-columns:1fr 1fr; }
+      .hero-shot .tag { right:1.5rem; }
     }
   </style>
 </head>
 <body>
   <nav>
     <div class="wrap nav-inner">
-      <a class="nav-brand" href="#top"><span class="mark">BT</span><strong>BusTracker</strong></a>
+      <a class="nav-brand" href="#top"><img class="mark" src="public/favicon.svg" alt="" width="32" height="32"><strong>Bus<em>Tracker</em></strong></a>
       <div class="nav-links">
         <a href="#how">How it works</a>
+        <a href="#look">See it</a>
         <a href="#features">Features</a>
         <a href="#parents">For parents</a>
         <a href="#support">Support</a>
@@ -101,6 +128,7 @@
     </div>
     <div class="nav-mobile" id="mobile">
       <a href="#how">How it works</a>
+      <a href="#look">See it</a>
       <a href="#features">Features</a>
       <a href="#parents">For parents</a>
       <a href="#support">Support</a>
@@ -112,12 +140,16 @@
   <header class="hero" id="top">
     <div class="wrap">
       <span class="pill">Self-hosted · one install = one company</span>
-      <h1>Know exactly where the school bus is — and when your child is on it.</h1>
+      <h1>Every child on board, <em>every parent at ease.</em></h1>
       <p class="lede">BusTracker is a self-hosted, door-to-door school-bus tracking platform. Parents watch their own child's bus live and get alerts as it approaches, when their child boards, and when they're dropped off — all driven by the bus's distance to each home.</p>
       <div class="cta">
         <a class="btn btn-primary" href="https://github.com/mnavas/bustracker">Get the server (free, open source)</a>
         <a class="btn btn-outline" href="https://github.com/mnavas/bustracker/blob/main/docs/install.md">Read the install guide</a>
       </div>
+    </div>
+    <div class="hero-shot">
+      <span class="tag">Live map · v0.1</span>
+      <img src="docs/screenshots/map.webp" alt="The BusTracker live map: buses on a run, parked, or with no signal, next to the list of buses reporting." width="1440" height="900">
     </div>
   </header>
 
@@ -149,7 +181,28 @@
     </div>
   </section>
 
-  <section id="features">
+  <section id="look">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>The company dashboard</h2>
+        <p>Set up your schools, buses, children and routes once. BusTracker works out every run of the day.</p>
+      </div>
+      <div class="shots">
+        <figure class="shot"><img src="docs/screenshots/route.webp" alt="A route: each leg's pick-up order with arrows, and numbered pins on a map" loading="lazy" width="1440" height="900"><figcaption><b>Routes in pick-up order.</b> Add children per leg and per day, move them with arrows, and see the order as numbered pins.</figcaption></figure>
+        <figure class="shot"><img src="docs/screenshots/today.webp" alt="Today: every run of the day with bus, driver and children in order" loading="lazy" width="1440" height="900"><figcaption><b>Today, worked out for you.</b> Every run of any weekday with its bus, driver, monitor and children.</figcaption></figure>
+        <figure class="shot"><img src="docs/screenshots/student.webp" alt="A student's page: home pin on a map, care notes and guardians" loading="lazy" width="1440" height="900"><figcaption><b>A home pin, not a geocoder.</b> You place each home on the map yourself; children's addresses never leave your server.</figcaption></figure>
+        <figure class="shot"><img src="docs/screenshots/students.webp" alt="Students: each child with their routes, home pin and guardians" loading="lazy" width="1440" height="900"><figcaption><b>What needs attention.</b> Each child's routes at a glance, and who is still missing a home pin or a guardian.</figcaption></figure>
+      </div>
+      <div class="status">
+        <div class="now"><b>v0.1 · now</b>The company dashboard</div>
+        <div><b>v0.2</b>Driver app, QR pairing, automatic pick-ups</div>
+        <div><b>v0.3</b>Parent app and alerts</div>
+        <div><b>v0.4</b>Reports</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="alt">
     <div class="wrap">
       <div class="sec-head">
         <h2>What the company gets</h2>
@@ -166,7 +219,7 @@
     </div>
   </section>
 
-  <section id="parents" class="alt">
+  <section id="parents">
     <div class="wrap">
       <div class="sec-head">
         <h2>For parents</h2>
@@ -213,11 +266,12 @@
   <footer>
     <div class="wrap f-inner">
       <div>
-        <div class="brand"><span class="mark">BT</span> BusTracker</div>
+        <div class="brand"><img class="mark" src="public/favicon.svg" alt="" width="28" height="28"> BusTracker</div>
         <small>Self-hosted school-bus tracking. Server is MIT-licensed open source.<br>The driver and parent apps are provided separately by the operating company.</small>
       </div>
       <div class="f-links">
         <a href="#how">How it works</a>
+        <a href="#look">See it</a>
         <a href="#features">Features</a>
         <a href="#support">Support</a>
         <a href="https://github.com/mnavas/bustracker">GitHub</a>

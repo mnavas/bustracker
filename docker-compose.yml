@@ -52,7 +52,15 @@ services:
       GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
       GOTRUE_SITE_URL: ${SITE_URL}
       GOTRUE_URI_ALLOW_LIST: ${ADDITIONAL_REDIRECT_URLS}
-      GOTRUE_DISABLE_SIGNUP: "false"
+      # Admins are created by ./bustracker install / add-admin (admin API); guardians
+      # will be invited by the company. Open sign-up would let anyone with the public
+      # key make an account.
+      GOTRUE_DISABLE_SIGNUP: "true"
+      # Without these, sign-in tokens carry an empty role (database and Realtime
+      # can't act as "").
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
       GOTRUE_JWT_SECRET: ${JWT_SECRET}
       GOTRUE_JWT_EXP: ${JWT_EXPIRY}
       # Autoconfirm when no SMTP is configured (dev / admin-only installs).
@@ -92,7 +100,12 @@ services:
     image: supabase/realtime:v2.30.34
     restart: unless-stopped
     networks:
-      - bustracker
+      bustracker:
+        # Realtime takes its tenant from the hostname it's called by; its seed
+        # creates "realtime-dev", so the gateway calls it by this name. Called as
+        # "realtime" it answers "Tenant not found" (no live updates).
+        aliases:
+          - realtime-dev.supabase-realtime
     # realtime's startup script raises the fd limit to RLIMIT_NOFILE; grant it
     # headroom or the container fails on `ulimit -Sn` and crash-loops.
     ulimits:

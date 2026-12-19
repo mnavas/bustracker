@@ -1,0 +1,223 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { addGuardian, removeGuardian, saveStudent, setStudentActive, updateGuardianLink } from "@/lib/actions";
+import { Avatar, Icon } from "@/components/brand";
+import { SubmitButton } from "@/components/forms";
+import MapPicker from "@/components/maps/MapPicker";
+import { daysLabel, LEG_LABEL, RELATIONSHIP_LABEL } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+
+type Student = {
+  id: string; name: string; school_id: string | null; grade: string | null; classroom: string | null;
+  home_address: string | null; care_notes: string | null; status: string; photo_url: string | null;
+};
+
+function GuardianToggle({ studentId, guardianId, field, value, label }: { studentId: string; guardianId: string; field: string; value: boolean; label: string }) {
+  return (
+    <form action={updateGuardianLink}>
+      <input type="hidden" name="student_id" value={studentId} />
+      <input type="hidden" name="guardian_id" value={guardianId} />
+      <input type="hidden" name="field" value={field} />
+      <input type="hidden" name="value" value={value ? "0" : "1"} />
+      <button type="submit" className={`bt-chip ${value ? "go" : ""}`} style={{ border: 0, cursor: "pointer" }} title={value ? `Turn off: ${label}` : `Turn on: ${label}`}>
+        {value && <Icon name="check" size={12} stroke={2.6} />} {label}
+      </button>
+    </form>
+  );
+}
+
+export default async function StudentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
+  const { id } = await params;
+  const { new: isNew } = await searchParams;
+  const creating = id === "new";
+  const supa = createAdminClient();
+
+  const [{ data: schools }, { data: schoolPins }] = await Promise.all([
+    supa.from("school").select("id, name").order("name"),
+    supa.from("school_geo").select("id, lat, lng"),
+  ]);
+
+  let st: Student | null = null;
+  let home: { lat: number; lng: number } | null = null;
+  let guardians: { guardian: { id: string; name: string; phone: string | null; email: string | null; auth_user_id: string | null } | null; relationship: string | null; is_primary: boolean; notify: boolean; can_authorize_pickup: boolean }[] = [];
+  let memberships: { id: string; leg: "to_school" | "from_school"; seq: number; days_of_week: number[]; route: { id: string; name: string; active: boolean } | null }[] = [];
+  if (!creating) {
+    const [s, h, g, m] = await Promise.all([
+      supa.from("student").select("id, name, school_id, grade, classroom, home_address, care_notes, status, photo_url").eq("id", id).maybeSingle(),
+      supa.from("student_geo").select("lat, lng").eq("id", id).maybeSingle(),
+      supa.from("student_guardian").select("relationship, is_primary, notify, can_authorize_pickup, guardian(id, name, phone, email, auth_user_id)").eq("student_id", id),
+      supa.from("route_stop").select("id, leg, seq, days_of_week, route(id, name, active)").eq("student_id", id).order("leg"),
+    ]);
+    if (!s.data) notFound();
+    st = s.data as Student;
+    home = h.data;
+    guardians = (g.data ?? []) as unknown as typeof guardians;
+    guardians.sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+    memberships = (m.data ?? []) as unknown as typeof memberships;
+  }
+  const pinOf = new Map((schoolPins ?? []).map((p) => [p.id, [p.lat, p.lng] as [number, number]]));
+  const center = (st?.school_id && pinOf.get(st.school_id)) || (schoolPins?.[0] ? [schoolPins[0].lat, schoolPins[0].lng] as [number, number] : null);
+
+  return (
+    <section>
+      <Link href="/dashboard/students" className="bt-muted" style={{ fontSize: 13, textDecoration: "none" }}>← All students</Link>
+      <div className="bt-page-head bt-in" style={{ marginTop: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          {st && <Avatar name={st.name} src={st.photo_url} size={52} />}
+          <div>
+            <h1 className="bt-h1">{st ? st.name : "Add a student"}</h1>
+            <p style={{ marginTop: 6 }}>
+              {creating
+                ? "Name and school, then pin the home on the map: that's where the bus will stop."
+                : st!.status === "active" ? "Riding with you." : "Not riding any more. Their history is kept."}
+            </p>
+          </div>
+        </div>
+        {st && (
+          <form action={setStudentActive}>
+            <input type="hidden" name="id" value={st.id} />
+            <input type="hidden" name="active" value={st.status === "active" ? "0" : "1"} />
+            {st.status === "active" ? (
+              <SubmitButton ghost className="danger" icon="pause" pending="…" done="">Stops riding</SubmitButton>
+            ) : (
+              <SubmitButton ghost className="good" icon="play" pending="…" done="">Rides again</SubmitButton>
+            )}
+          </form>
+        )}
+      </div>
+
+      {isNew && (
+        <div className="bt-in" role="status" style={{ display: "flex", gap: 10, alignItems: "center", background: "var(--go-soft)", color: "#11633f", borderRadius: 12, padding: "11px 14px", marginBottom: 16, fontSize: 14 }}>
+          <Icon name="check" size={16} stroke={2.4} /> <span><strong>{st?.name} added.</strong> Next: add their guardians, then put them on a route.</span>
+        </div>
+      )}
+
+      <div className="bt-student-grid">
+        <form action={saveStudent} className="bt-card bt-card-pad bt-in bt-in-1" style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          {st && <input type="hidden" name="id" value={st.id} />}
+          <h2 className="bt-h2">Details</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12 }}>
+            <label className="bt-field"><span>Full name *</span><input className="bt-input" name="name" required defaultValue={st?.name ?? ""} placeholder="Ana Pérez" /></label>
+            <label className="bt-field">
+              <span>School</span>
+              <select className="bt-input" name="school_id" defaultValue={st?.school_id ?? schools?.[0]?.id ?? ""}>
+                <option value="">— None —</option>
+                {(schools ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
+            <label className="bt-field"><span>Grade</span><input className="bt-input" name="grade" defaultValue={st?.grade ?? ""} placeholder="4" /></label>
+            <label className="bt-field"><span>Class</span><input className="bt-input" name="classroom" defaultValue={st?.classroom ?? ""} placeholder="B" /></label>
+          </div>
+          <label className="bt-field">
+            <span>Home address</span>
+            <input className="bt-input" name="home_address" defaultValue={st?.home_address ?? ""} placeholder="Calle Los Ceibos 45" />
+          </label>
+          <div className="bt-field">
+            <span>Home pin <small>(where the bus stops)</small></span>
+            <MapPicker prefix="home" lat={home?.lat} lng={home?.lng} center={center} height={300} />
+          </div>
+          <label className="bt-field">
+            <span><Icon name="heart" size={13} /> Care notes <small>(allergies, medical, handling)</small></span>
+            <textarea className="bt-input" name="care_notes" rows={3} defaultValue={st?.care_notes ?? ""} placeholder="Peanut allergy — carries an EpiPen in her backpack." />
+            <small>Only you and the driver on that child&apos;s run will see this. Never shown to other families.</small>
+          </label>
+          <div><SubmitButton icon="check" pending="Saving…" done="Saved">{creating ? "Add student" : "Save details"}</SubmitButton></div>
+        </form>
+
+        {st && (
+          <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+            <div className="bt-card bt-in bt-in-2" style={{ overflow: "hidden" }}>
+              <div className="bt-card-pad" style={{ paddingBottom: 10, display: "flex", alignItems: "center", gap: 10 }}>
+                <span className="bt-tile sky" style={{ width: 34, height: 34, borderRadius: 10 }}><Icon name="users" size={17} /></span>
+                <h2 className="bt-h2" style={{ flex: 1 }}>Guardians</h2>
+                <span className="bt-muted" style={{ fontSize: 12.5 }}>Get the alerts</span>
+              </div>
+              {guardians.length === 0 && (
+                <div style={{ margin: "0 22px 14px", background: "var(--stop-soft)", color: "#8f2a2a", borderRadius: 10, padding: "10px 12px", fontSize: 13.5 }}>
+                  No guardian yet: nobody would be told when the bus is near.
+                </div>
+              )}
+              <div className="bt-list">
+                {guardians.map((g) => g.guardian && (
+                  <div key={g.guardian.id} className="bt-row" style={{ gridTemplateColumns: "auto minmax(0,1fr) auto", alignItems: "start" }}>
+                    <Avatar name={g.guardian.name} size={36} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 650 }}>
+                        {g.guardian.name}{" "}
+                        <span className="bt-muted" style={{ fontWeight: 500, fontSize: 13 }}>{g.relationship ? RELATIONSHIP_LABEL[g.relationship] : ""}</span>
+                      </div>
+                      <div className="bt-muted" style={{ fontSize: 12.5, marginTop: 2 }}>{[g.guardian.phone, g.guardian.email].filter(Boolean).join(" · ") || "No contact"}</div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                        <GuardianToggle studentId={st!.id} guardianId={g.guardian.id} field="is_primary" value={g.is_primary} label="Main contact" />
+                        <GuardianToggle studentId={st!.id} guardianId={g.guardian.id} field="notify" value={g.notify} label="Gets alerts" />
+                        <GuardianToggle studentId={st!.id} guardianId={g.guardian.id} field="can_authorize_pickup" value={g.can_authorize_pickup} label="Can pick up" />
+                        <span className={`bt-chip ${g.guardian.auth_user_id ? "busy" : ""}`} title="Parent app account">
+                          <Icon name="phone" size={12} /> {g.guardian.auth_user_id ? "Has the app" : "No app yet"}
+                        </span>
+                      </div>
+                    </div>
+                    <form action={removeGuardian}>
+                      <input type="hidden" name="student_id" value={st!.id} />
+                      <input type="hidden" name="guardian_id" value={g.guardian.id} />
+                      <button type="submit" className="bt-btn-ghost danger" title="Remove from this student" aria-label={`Remove ${g.guardian.name}`} style={{ padding: 7 }}>
+                        <Icon name="close" size={15} />
+                      </button>
+                    </form>
+                  </div>
+                ))}
+              </div>
+              <details className="bt-add" open={guardians.length === 0} style={{ padding: "6px 22px 20px" }}>
+                <summary><span className="bt-btn-ghost"><Icon name="plus" size={15} /> Add a guardian</span></summary>
+                <form action={addGuardian} className="bt-add-body" style={{ display: "grid", gap: 12, marginTop: 12 }}>
+                  <input type="hidden" name="student_id" value={st.id} />
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
+                    <label className="bt-field"><span>Name *</span><input className="bt-input" name="name" required placeholder="María Pérez" /></label>
+                    <label className="bt-field">
+                      <span>Relationship</span>
+                      <select className="bt-input" name="relationship" defaultValue="mother">
+                        {Object.entries(RELATIONSHIP_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
+                    <label className="bt-field"><span>Phone</span><input className="bt-input" name="phone" type="tel" /></label>
+                    <label className="bt-field"><span>Email</span><input className="bt-input" name="email" type="email" /></label>
+                  </div>
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
+                    <input type="checkbox" name="can_authorize_pickup" defaultChecked /> Can pick the child up
+                  </label>
+                  <div><SubmitButton icon="plus" pending="Adding…" done="Guardian added">Add guardian</SubmitButton></div>
+                </form>
+              </details>
+            </div>
+
+            <div className="bt-card bt-in bt-in-3" style={{ overflow: "hidden" }}>
+              <div className="bt-card-pad" style={{ paddingBottom: 10, display: "flex", alignItems: "center", gap: 10 }}>
+                <span className="bt-tile yellow" style={{ width: 34, height: 34, borderRadius: 10 }}><Icon name="route" size={17} /></span>
+                <h2 className="bt-h2" style={{ flex: 1 }}>Rides</h2>
+              </div>
+              {memberships.length === 0 ? (
+                <div className="bt-muted" style={{ padding: "0 22px 20px", fontSize: 13.5 }}>
+                  Not on a route yet. Open a <Link href="/dashboard/routes">route</Link> and add {st.name.split(" ")[0]}.
+                </div>
+              ) : (
+                <div className="bt-list">
+                  {memberships.map((m) => (
+                    <Link key={m.id} href={`/dashboard/routes/${m.route?.id}`} className="bt-row bt-linkrow" style={{ gridTemplateColumns: "auto minmax(0,1fr) auto" }}>
+                      <span className={`bt-chip ${m.leg === "to_school" ? "yellow" : "busy"}`}>{m.leg === "to_school" ? "AM" : "PM"}</span>
+                      <span>
+                        <span style={{ display: "block", fontWeight: 650 }}>{m.route?.name}</span>
+                        <span className="bt-muted" style={{ fontSize: 12.5 }}>{LEG_LABEL[m.leg]} · stop {m.seq} · {daysLabel(m.days_of_week)}</span>
+                      </span>
+                      <span className="bt-muted"><Icon name="arrow" size={16} /></span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

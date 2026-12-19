@@ -10,6 +10,8 @@ mobile apps that sync to *that company's* server.
 > **Open server, free to self-host.** This server platform is MIT licensed — run it yourself at no
 > cost. The companion driver and parent apps are not included in this repository.
 
+![Live map](docs/screenshots/map.webp)
+
 ---
 
 ## The three pieces
@@ -49,6 +51,18 @@ No scanning, no badges, no manual roll-call.
 
 ---
 
+## A look around
+
+| | |
+|---|---|
+| ![Sign in](docs/screenshots/login.webp) **Sign in.** Only admin accounts open the dashboard; there's no public sign-up. | ![Overview](docs/screenshots/overview.webp) **Overview.** The day at a glance, what needs attention, and a setup checklist. |
+| ![A route](docs/screenshots/route.webp) **A route.** Each leg's pick-up order, set with arrows and drawn as numbered pins on the map. | ![Today](docs/screenshots/today.webp) **Today.** Every run of any weekday, with its bus, driver and children in order. |
+| ![Students](docs/screenshots/students.webp) **Students.** Who still needs a home pin or a guardian. | ![A student](docs/screenshots/student.webp) **A student.** Home pin placed by hand (addresses never leave your server), guardians and the routes they ride. |
+
+<p align="center"><img src="docs/screenshots/phone-route.webp" alt="A route on a phone" width="260"></p>
+
+---
+
 ## Documentation
 
 | Guide | For |
@@ -62,9 +76,12 @@ No scanning, no badges, no manual roll-call.
 
 ## Status
 
-Early development (v0.0.0): the self-hosted Docker stack, management CLI, database schema, and the
-admin dashboard skeleton are the first milestone. Routes, the proximity engine, parent alerts, and
-the two mobile apps follow in v0.1+.
+**v0.1.0 — the company dashboard.** Schools, buses, drivers and monitors; students with a home pin
+and their guardians; routes with pick-up order, legs and days; the Today schedule; the live map; and
+settings. See [CHANGELOG.md](CHANGELOG.md).
+
+Next: the driver app with QR pairing and automatic pick-ups (v0.2), the parent app with alerts
+(v0.3), reports (v0.4).
 
 ---
 

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isAdmin } from "@/lib/auth";
 import Sidebar from "@/components/dashboard/Sidebar";
 
 export default async function DashboardLayout({
@@ -15,17 +16,14 @@ export default async function DashboardLayout({
   if (!user) {
     redirect("/login");
   }
+  if (!isAdmin(user)) {
+    redirect("/login?denied=1");
+  }
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "230px 1fr",
-        minHeight: "100vh",
-      }}
-    >
+    <div className="bt-shell">
       <Sidebar email={user.email ?? null} />
-      <main style={{ padding: "28px clamp(16px, 4vw, 40px)" }}>{children}</main>
+      <main className="bt-main">{children}</main>
     </div>
   );
 }

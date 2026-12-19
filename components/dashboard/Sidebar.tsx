@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Avatar, Icon, Wordmark, type IconName } from "@/components/brand";
 
-const NAV = [
-  { href: "/dashboard", label: "Overview" },
-  { href: "/dashboard/map", label: "Live Map" },
-  { href: "/dashboard/runs", label: "Runs & Attendance" },
-  { href: "/dashboard/fleet", label: "Fleet" },
-  { href: "/dashboard/students", label: "Students" },
-  { href: "/dashboard/routes", label: "Routes" },
-  { href: "/dashboard/reports", label: "Reports" },
-  { href: "/dashboard/settings", label: "Settings" },
+const NAV: { href: string; label: string; icon: IconName; soon?: boolean }[] = [
+  { href: "/dashboard", label: "Overview", icon: "overview" },
+  { href: "/dashboard/map", label: "Live map", icon: "map" },
+  { href: "/dashboard/runs", label: "Today", icon: "calendar" },
+  { href: "/dashboard/routes", label: "Routes", icon: "route" },
+  { href: "/dashboard/students", label: "Students", icon: "student" },
+  { href: "/dashboard/fleet", label: "Buses & staff", icon: "bus" },
+  { href: "/dashboard/schools", label: "Schools", icon: "school" },
+  { href: "/dashboard/reports", label: "Reports", icon: "report", soon: true },
+  { href: "/dashboard/settings", label: "Settings", icon: "settings" },
 ];
 
 export default function Sidebar({ email }: { email: string | null }) {
@@ -27,70 +29,73 @@ export default function Sidebar({ email }: { email: string | null }) {
   }
 
   return (
-    <aside
-      style={{
-        borderRight: "1px solid var(--border)",
-        background: "var(--card)",
-        padding: 16,
-        display: "flex",
-        flexDirection: "column",
-        gap: 4,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 8px 14px" }}>
-        <span
-          aria-hidden
-          style={{
-            background: "var(--accent)",
-            color: "var(--accent-ink)",
-            fontWeight: 800,
-            borderRadius: 8,
-            padding: "2px 8px",
-          }}
-        >
-          BT
-        </span>
-        <strong>BusTracker</strong>
+    <aside className="bt-side bt-stage">
+      <div className="bt-side-brand">
+        <Wordmark />
+        <small className="bt-side-sub">
+          Company dashboard
+        </small>
       </div>
 
-      <nav style={{ display: "grid", gap: 2 }}>
+      <nav className="bt-side-nav">
         {NAV.map((item) => {
           const active =
-            item.href === "/dashboard"
-              ? pathname === "/dashboard"
-              : pathname.startsWith(item.href);
+            item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href);
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              style={{
-                padding: "9px 10px",
-                borderRadius: 9,
-                fontSize: 14,
-                background: active ? "var(--accent)" : "transparent",
-                color: active ? "var(--accent-ink)" : "var(--foreground)",
-                fontWeight: active ? 600 : 400,
-              }}
-            >
+            <Link key={item.href} href={item.href} className={`bt-nav-link${active ? " active" : ""}`}>
+              <Icon name={item.icon} size={19} />
               {item.label}
+              {item.soon && <span className="bt-nav-soon">Soon</span>}
             </Link>
           );
         })}
       </nav>
 
-      <div style={{ marginTop: "auto", paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-        {email && (
-          <p
-            className="bt-muted"
-            style={{ fontSize: 12, margin: "0 0 8px", wordBreak: "break-all" }}
+      <div
+        className="bt-side-foot"
+        style={{ marginTop: "auto", position: "relative", zIndex: 1, paddingBottom: 18 }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: 10,
+            borderRadius: 12,
+            background: "rgba(255,255,255,0.04)",
+            border: "1px solid var(--asphalt-line)",
+          }}
+        >
+          <Avatar name={email ?? "Admin"} size={32} />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 12, color: "var(--street-muted)" }}>Signed in</div>
+            <div
+              title={email ?? ""}
+              style={{ fontSize: 13, color: "var(--street-ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+            >
+              {email ?? "Admin"}
+            </div>
+          </div>
+          <button
+            onClick={logout}
+            title="Sign out"
+            aria-label="Sign out"
+            style={{
+              background: "transparent",
+              border: 0,
+              color: "var(--street-muted)",
+              cursor: "pointer",
+              padding: 6,
+              borderRadius: 8,
+              display: "grid",
+              placeItems: "center",
+            }}
           >
-            {email}
-          </p>
-        )}
-        <button onClick={logout} className="bt-input" style={{ cursor: "pointer", textAlign: "left" }}>
-          Sign out
-        </button>
+            <Icon name="logout" size={18} />
+          </button>
+        </div>
       </div>
+      <div className="bt-stripe" />
     </aside>
   );
 }

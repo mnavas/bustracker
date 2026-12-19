@@ -192,8 +192,9 @@ def get_local_ips():
             ips.add(info_t[4][0])
     except Exception:
         pass
-    ips.discard("127.0.0.1")
-    return sorted(ips)
+    # Drop every loopback address: Ubuntu maps the hostname to 127.0.1.1, which
+    # looks real but no phone or other computer can open.
+    return sorted(ip for ip in ips if not ip.startswith("127."))
 
 # ── .env helpers ──────────────────────────────────────────────────────────────
 
@@ -215,16 +216,19 @@ def _check_installed():
         sys.exit(1)
 
 def _print_urls(app_url=None):
-    if app_url:
-        base = app_url
-        print("  Dashboard: " + bold(cyan(base + "/dashboard")))
-        print("  Studio:    " + cyan(base.replace(":3000", ":3001")) + dim("  (admin only — keep private)"))
-        return
-    ips = get_local_ips()
-    if ips:
-        base = f"http://{ips[0]}:3000"
-        print("  Dashboard: " + bold(cyan(base + "/dashboard")))
-        print("  Studio:    " + cyan(f"http://{ips[0]}:3001"))
+    """Both links, every time: this computer, and the address phones on the network use."""
+    if not app_url or "127." in app_url:
+        ips = get_local_ips()
+        app_url = f"http://{ips[0]}:3000" if ips else None
+    print()
+    print("  On this computer:  " + bold(cyan("http://localhost:3000/dashboard")) + "   company dashboard")
+    if app_url and "localhost" not in app_url:
+        print("  On your network:   " + bold(cyan(app_url.rstrip("/") + "/dashboard")) + "   from another computer or tablet")
+        print("                     " + cyan(app_url) + "   the server address the driver and parent apps use")
+    else:
+        print("  On your network:   " + yellow("not set") + f" — run {bold(_cmd() + ' hostname')}")
+    print("  Database admin:    " + cyan("http://localhost:3001") + dim("   keep private"))
+    print()
 
 def _read_env_value(key: str) -> str:
     env = _env_file()
@@ -357,7 +361,9 @@ def cmd_storage_setup():
 def _create_admin(email, password, service_key, supa_url):
     import urllib.request, urllib.error
     api_url = f"{supa_url}/auth/v1/admin/users"
-    payload = json.dumps({"email": email, "password": password, "email_confirm": True}).encode()
+    # app_metadata.role = admin is what lets an account into the dashboard (lib/auth.ts)
+    payload = json.dumps({"email": email, "password": password, "email_confirm": True,
+                          "app_metadata": {"role": "admin"}}).encode()
     req = urllib.request.Request(
         api_url, data=payload,
         headers={"Content-Type": "application/json",
@@ -574,6 +580,44 @@ def cmd_status():
     run("docker compose ps")
 
 
+def _patch_kong() -> bool:
+    """Bring an existing docker/kong.yml (generated once at install) up to date with template fixes."""
+    kong = HERE / "docker" / "kong.yml"
+    if not kong.exists():
+        return False
+    text = kong.read_text()
+    fixed = text.replace("url: http://realtime:4000/socket/",
+                         "url: http://realtime-dev.supabase-realtime:4000/socket/")
+    if fixed == text:
+        return False
+    kong.write_text(fixed)
+    ok("docker/kong.yml updated (live updates).")
+    return True
+
+
+def _apply_migrations():
+    """Apply database changes added after the first install.
+
+    supabase/migrations only runs by itself when the database is first created.
+    From 0011 on, every migration is written to be safe to run again, so each
+    update re-applies them all; 0000-0010 (the original schema) are skipped.
+    """
+    for f in sorted((HERE / "supabase" / "migrations").glob("*.sql")):
+        if f.name[:4] < "0011":
+            continue
+        try:
+            subprocess.run(
+                "docker compose exec -T -e PGOPTIONS=--client-min-messages=warning db bash -c "
+                "'PGPASSWORD=$POSTGRES_PASSWORD psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres'",
+                input=f.read_bytes(), shell=True, check=True, cwd=HERE, stdout=subprocess.DEVNULL,
+            )
+            ok(f"Database: {f.name}")
+        except subprocess.CalledProcessError:
+            warn(f"Could not apply {f.name}. Run {bold(_cmd() + ' logs db')} to see why.")
+    # PostgREST caches the schema: refresh it so new tables/functions are visible
+    run("docker compose restart rest", check=False)
+
+
 def cmd_update():
     print(f"\n{bold('BusTracker — Update')}\n")
     step(1, "Checking Git…")
@@ -583,7 +627,13 @@ def cmd_update():
     step(3, "Rebuilding app image…")
     run("docker compose build bustracker")
     step(4, "Restarting…")
+    kong_changed = _patch_kong()
     run("docker compose up -d")
+    if kong_changed:
+        run("docker compose restart kong")
+    step(5, "Updating the database…")
+    _wait_for_supabase()
+    _apply_migrations()
     print()
     ok(bold("BusTracker updated and restarted."))
     _print_urls(_read_env_value("NEXT_PUBLIC_APP_URL"))
@@ -596,12 +646,11 @@ def cmd_hostname():
         warn("No network addresses detected.")
         return
     print(bold("BusTracker is reachable at:"))
-    print()
-    for ip in ips:
-        print("  Dashboard: " + cyan(f"http://{ip}:3000/dashboard"))
-        print("  Studio:    " + cyan(f"http://{ip}:3001"))
-        print()
-    print(dim("  Studio is for administrators only — don't expose it publicly."))
+    _print_urls(f"http://{ips[0]}:3000")
+    for ip in ips[1:]:
+        print("  Also:              " + cyan(f"http://{ip}:3000"))
+    print(dim("  If the network address above differs from NEXT_PUBLIC_APP_URL in .env, phones"))
+    print(dim("  can't reach the server: set it (and NEXT_PUBLIC_SUPABASE_URL) and run update."))
     print()
 
 

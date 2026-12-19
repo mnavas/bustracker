@@ -1,10 +1,17 @@
-import Placeholder from "@/components/dashboard/Placeholder";
+import FleetMap from "@/components/maps/FleetMap";
+
+export const dynamic = "force-dynamic";
 
 export default function MapPage() {
   return (
-    <Placeholder title="Live Map" version="v0.1 (seeded) / v0.2 (real)">
-      Every active run on a map — each bus&apos;s position, heading, and last-update time, with its
-      progress along the route.
-    </Placeholder>
+    <section>
+      <div className="bt-page-head bt-in" style={{ marginBottom: 16 }}>
+        <div>
+          <h1 className="bt-h1">Live map</h1>
+          <p>Every bus that&apos;s reporting, and your schools. Click a bus in the list to jump to it.</p>
+        </div>
+      </div>
+      <FleetMap />
+    </section>
   );
 }

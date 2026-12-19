@@ -7,31 +7,34 @@ incidents, and what parents see.
 
 ## The dashboard at a glance
 
-After logging in you land on **Overview** — a snapshot of the day: buses on a run, students on
-board, active runs, registered students. The left nav takes you to each area:
+After signing in you land on **Overview**: buses on a run, runs today, children riding today, and
+**Need attention** (children with no home pin or no guardian). Below it, today's runs and the
+"Get the buses rolling" setup checklist. The left menu takes you to each area:
 
 | Area | What it's for |
 |---|---|
-| **Live Map** | Every active run — each bus's position, heading, and when it last reported in |
-| **Runs & Attendance** | Live per-run attendance, plus run history |
-| **Fleet** | Schools, buses, drivers, monitors |
-| **Students** | Students, their homes, and their guardians |
-| **Routes** | Routes, legs, schedules, and service contracts |
-| **Reports** | On-time performance, attendance, per-driver summaries |
-| **Settings** | Company info, geofence thresholds, notifications, accounts, retention |
+| **Live map** | Every bus that's reporting, colour-coded: on a run, parked, or no signal. Plus your schools. |
+| **Today** | Every run of the day (or any weekday): time, bus, driver, monitor, and the children in order |
+| **Routes** | Routes, their days and times, and each leg's pick-up order on a map |
+| **Students** | Students, their home pins, and their guardians |
+| **Buses & staff** | Buses, drivers, monitors |
+| **Schools** | Your schools and their pins |
+| **Reports** | On-time performance, attendance, per-driver summaries *(coming in v0.4)* |
+| **Settings** | Company info, alerts to parents, "near home" distances, privacy |
 
 ---
 
-## Monitoring runs (Live Map)
+## Monitoring buses (Live map)
 
-Each active run shows on the map with:
+Each bus that reports in shows on the map with its plate:
 
-- The bus's **current position** and heading,
-- A **last-update time** so you can spot a phone that has dropped off the network,
-- Its **progress** along the route (stops done / pending).
+- **On a run** (yellow): the side list shows its route, leg and speed,
+- **Parked** (white): reporting but not on a run,
+- **No signal** (grey): hasn't reported for a while (set in Settings → Privacy).
 
-Positions update as the bus moves; a stale timestamp usually means the driver lost signal — run data
-is not lost, it syncs when the phone reconnects.
+The map refreshes every few seconds. Click a bus in the side list to jump to it. A stale bus usually
+means the driver's phone lost signal: run data is not lost, it syncs when the phone reconnects.
+Buses report from the driver app (v0.2).
 
 ---
 
@@ -54,7 +57,7 @@ is not lost, it syncs when the phone reconnects.
 
 ## Attendance
 
-**Runs & Attendance** shows each run's board live: every student moving through *pending →
+**Today** will show each run's board live (with the driver app): every student moving through *pending →
 approaching → on board → dropped off* (or *absent* / *no-show*). Run history keeps the bus's route
 trail and the time + place of each pickup and drop-off, so "did my child get picked up?" is always
 answerable from stored data.
@@ -109,6 +112,7 @@ Open **Reports** to see, for any date range:
 4. Afternoon runs reverse the flow — drop-offs at home (or the contracted destination).
 5. At day's end (or any range), you pull reports.
 
-> **Availability (v0.0.0):** the stack, CLI, schema, and dashboard skeleton are in place. The live
-> map, roster/route screens, the proximity engine, parent alerts, and the two mobile apps roll out
-> across v0.1+. This guide describes the full workflow end to end.
+> **What works in v0.1.0:** Overview, Live map, Today, and everything you set up (schools, buses,
+> staff, students, guardians, routes). Runs being driven, automatic pick-ups, absences, incidents and
+> parent alerts need the driver app (v0.2) and parent app (v0.3); Reports come in v0.4. This guide
+> describes the full day so you know what's coming.

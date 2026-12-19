@@ -69,9 +69,18 @@ Restore **overwrites** the current database — you'll be asked to confirm.
 ./bustracker update
 ```
 
-This pulls the latest version (`git pull origin main`), rebuilds the app image, and restarts.
-**Back up first.** Database schema changes apply automatically on a fresh database; for existing
-installs, review release notes before updating.
+**Back up first.** Then `update`:
+
+1. pulls the latest version (`git pull origin main`),
+2. rebuilds the app image,
+3. brings `docker/kong.yml` up to date if a fix needs it, and restarts everything,
+4. applies the **database changes** added since the first install (from `0011` on). These are written
+   to be safe to run again, so every update simply re-applies them.
+
+It ends by printing the links to open, like `start` does.
+
+> **Updating from v0.0.0:** you may need to sign in again once. If no
+> account has the admin mark yet, all existing accounts get it, so you don't lock yourself out.
 
 ---
 
@@ -83,7 +92,29 @@ Create another dashboard admin:
 ./bustracker add-admin
 ```
 
-Admin logins are managed by the auth service (GoTrue).
+- **Public sign-up is off.** Nobody can make an account from the sign-in page or the API. Admins are
+  created only by the install wizard and `add-admin`.
+- **Only admin accounts open the dashboard.** An account without the admin mark (later: parent and
+  driver accounts) is turned away at sign-in, and the database itself gives it no access to the
+  company's data: no children's names, homes or care notes.
+- Forgot the password? Run `./bustracker add-admin` with a new email, sign in, carry on.
+
+---
+
+## The server address
+
+Phones and other computers reach BusTracker at the address in `.env`:
+
+| Setting | Example |
+|---|---|
+| `NEXT_PUBLIC_APP_URL` | `http://192.168.1.20:3000` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `http://192.168.1.20:8000` |
+| `SITE_URL` | same as `NEXT_PUBLIC_APP_URL` |
+
+`localhost` and `127.x.x.x` only work on the server itself. Run `./bustracker hostname` to see this
+computer's network address, put it (or your domain) in those three settings, and run
+`./bustracker update`. Settings in the dashboard shows a warning while the address is one phones
+can't open.
 
 ---
 
@@ -177,6 +208,17 @@ committed); a corrupted checkout can drop it.
 
 **Studio shows "unhealthy".** Cosmetic — Studio's healthcheck expects a `pg-meta` service that isn't
 part of this stack. Studio still works.
+
+**Sign-in goes back to the sign-in page.** Usually the browser address differs from
+`NEXT_PUBLIC_APP_URL`, or the update hasn't been applied. Open the dashboard with the "On your
+network" link that `start` prints, and run `./bustracker update` once.
+
+**"This account can't open the company dashboard."** The account has no admin mark. Create an admin
+with `./bustracker add-admin`.
+
+**The live map stays empty.** Buses appear only once a driver app reports in (v0.2). If one does and
+nothing shows, run `./bustracker update` (it fixes the live-updates route in `docker/kong.yml`) and
+check `./bustracker logs realtime`.
 
 **Can't reach the dashboard from a phone.** The server URL in the pairing QR / parent invite must be
 reachable from mobile data, not just your LAN. Use a public address or domain, and open the port /

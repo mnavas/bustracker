@@ -5,16 +5,22 @@ homes, guardians, routes and their legs, schedules, service contracts, and pairi
 
 ---
 
-## Schools, buses, drivers, monitors (Fleet)
+## Schools (Schools)
 
-In **Fleet** you register the basics:
+Each **school** has a name, an address and a **pin** you place by clicking its map. A route serves one
+school, and its pin is where morning runs end and afternoon runs start. Each school card shows how
+many students and routes it has; open it to edit.
 
-| Entity | Fields |
+## Buses, drivers, monitors (Buses & staff)
+
+| Tab | Fields |
 |---|---|
-| **School** | Name, address, location. A route serves one school. |
-| **Bus** | Plate, make/model, color, capacity, photo. Suspend to retire without deleting history. |
-| **Driver** | Name, photo, licence, phone. Suspend to block from driving without deleting runs. |
-| **Monitor** (optional) | An adult aide who rides along; assignable to a route/run for your records. |
+| **Buses** | Plate, make/model, colour, seats, and the **usual driver** (picked right on the bus's row). |
+| **Drivers** | Name, licence, phone. |
+| **Monitors** (optional) | An adult aide who rides along; set on a route. |
+
+**Suspend** takes a bus or person out of service without deleting history; **Reactivate** brings them
+back.
 
 ---
 
@@ -24,10 +30,14 @@ Each **student** has:
 
 | Field | Notes |
 |---|---|
-| Name, photo | Shown to the assigned driver during a run |
-| School, grade/classroom | Your records |
-| **Home** | Pinned on the map — this is the **stop** the bus drives to, and the point that drives alerts. Get it right: a wrong pin causes late or missed alerts. |
+| Name | Shown to the assigned driver during a run |
+| School, grade, class | Your records |
+| Home address | Free text, for your records |
+| **Home pin** | Click the map on the child's home (drag to adjust). This is the **stop** the bus drives to, and the point that drives alerts. Get it right: a wrong pin causes late or missed alerts. The address is never sent to an outside map service. |
 | **Care notes** | Sensitive info the driver needs (e.g. allergy, medical). Keep it minimal. |
+
+**Stops riding** marks a child who left the service without deleting their history. The
+**Needs attention** tab lists children with no home pin or no guardian.
 
 A student's home and care notes are the most protected data in the system — shown only to admins and
 to the assigned driver during a run, never to any parent.
@@ -39,10 +49,11 @@ to the assigned driver during a run, never to any parent.
 A **guardian** (parent/tutor) has a name, phone, email, and relationship. Link guardians to students:
 
 - A child may have **several guardians**; a guardian may have **several children**.
-- Mark who is **primary** and who **may authorise pickup**, and whether each guardian **receives
-  alerts** for that child.
+- On the student's page, chips switch **Main contact**, **Gets alerts** and **Can pick up** for each
+  guardian. The first guardian added becomes the main contact. **Has the app** shows once the parent
+  app is linked (v0.3).
 
-Send each guardian an **invite** to the parent app. They create and verify an account (parent
+*Coming with the parent app (v0.3):* send each guardian an **invite** to the parent app. They create and verify an account (parent
 accounts are mandatory by default, so a child's data is never reachable anonymously) and immediately
 see their own child(ren) — and nothing else.
 
@@ -56,12 +67,16 @@ A **route** serves one school and has a **direction**:
 - **from school** — afternoon, from the school out to each home/destination,
 - **round** — both legs (the usual case).
 
-Assign students to a route **per leg**, in a **sequence** (the order the bus visits them):
+Open a route and use **Add a student**: pick the child, which legs they ride (for a round route), and
+on which days. They go to the end of the run; the **Earlier / Later** arrows set the order the bus
+visits them, and **×** takes them off that run.
 
-- The stop defaults to the student's **home**. For a return leg you can set a **different drop-off
-  destination** (an academy, a grandparent's, a second home).
-- You can scope a membership to certain **days of the week** — e.g. a child rides the round route to
-  school every weekday but home only on Mon/Wed/Fri.
+- The stop is the student's **home pin**. *(Coming later: a different drop-off destination for a
+  return leg, such as an academy or a grandparent's.)*
+- The **days chip** on each stop limits that child to certain weekdays, e.g. a child rides to school
+  every weekday but home only on Mon/Wed/Fri.
+- The map beside the list shows each leg as numbered pins: morning stops in yellow, afternoon stops
+  in blue, the school as a triangle.
 
 > A student can belong to **several routes**. For example: the daily round route, plus a separate
 > **return-only** route home on Tue/Thu for the days they attend an academy.
@@ -72,13 +87,16 @@ Assign students to a route **per leg**, in a **sequence** (the order the bus vis
 
 - **Schedule** — per route, the days of the week it runs and a departure time per leg. A round route
   usually has both a morning and an afternoon time; a return-only route just the afternoon one.
-- **Service calendar** — mark holidays / no-service days so runs aren't generated then.
+- **Service calendar** *(coming later)* — mark holidays / no-service days so runs aren't generated
+  then.
 
-From the schedule, BusTracker generates the daily **runs** (one per leg, per day the route runs).
+From the schedule, BusTracker works out the daily **runs** (one per leg, per day the route runs).
+**Today** shows them for any weekday: time, route, bus, driver, monitor, and the children in order.
+Children reported absent for today are struck through.
 
 ---
 
-## Service contracts
+## Service contracts *(coming later)*
 
 A **contract** records what a family hired for a student:
 
@@ -95,11 +113,11 @@ isn't expected on the regular return and is never flagged as a no-show.
 
 ---
 
-## Pairing a bus (QR)
+## Pairing a bus (QR) *(coming with the driver app, v0.2)*
 
 Phones join your server by scanning a QR — no app-store account linking, no central cloud.
 
-1. In **Fleet**, open the bus/driver and generate a **pairing QR**.
+1. In **Buses & staff**, open the bus/driver and generate a **pairing QR**.
 2. The driver scans it once in the driver app.
 3. The app receives a scoped token and learns which bus it's bound to.
 
@@ -111,7 +129,7 @@ app only ever shows the students on its **current run**, for the **current day**
 
 ## Geofence settings
 
-How near is "approaching", and how close counts as "arrived", is set in **Settings**:
+How near is "approaching", and how close counts as "arrived", is set in **Settings → Near home**:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -122,6 +140,7 @@ How near is "approaching", and how close counts as "arrived", is set in **Settin
 
 Tune these to your streets — tighter in dense neighbourhoods, looser on fast roads.
 
-> **Availability (v0.0.0):** roster/route/contract screens and QR pairing are being built across
-> v0.1; the proximity engine and the mobile apps follow in v0.2–v0.3. This guide describes the full
-> product so your setup is ready as each piece lands.
+> **What works in v0.1.0:** schools, buses, drivers, monitors, students with home pins, guardians,
+> routes with pick-up order and days, and the Today schedule. Contracts, the service calendar and
+> different drop-off destinations come later; QR pairing and the proximity engine arrive with the
+> driver app (v0.2), parent invites with the parent app (v0.3).
