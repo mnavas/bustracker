@@ -9,7 +9,7 @@ Backups, updates, email (SMTP), push credentials, troubleshooting, and the full 
 All management runs through one command (`bustracker` on Windows):
 
 ```
-./bustracker install       First-time setup (server URL, company, admin, optional SMTP/push)
+./bustracker install       First-time setup (server URL, company, admin, email, ports)
 ./bustracker start         Start all containers
 ./bustracker stop          Stop all containers
 ./bustracker restart       Restart all containers
@@ -19,6 +19,7 @@ All management runs through one command (`bustracker` on Windows):
 ./bustracker seed          Insert/update the company row from .env
 ./bustracker storage-setup Configure the media storage bucket + policies (idempotent)
 ./bustracker add-admin     Create a dashboard admin (email + password)
+./bustracker set-email     Add or change the email (SMTP) for parent codes and invites
 ./bustracker backup        Dump the database to backups/
 ./bustracker restore       Restore a backup: ./bustracker restore backups/file.sql
 ./bustracker hostname      List the URLs the server is reachable at
@@ -30,16 +31,18 @@ All management runs through one command (`bustracker` on Windows):
 
 ## Ports
 
-| Port | Service | Access |
-|---|---|---|
-| 3000 | BusTracker dashboard | Admin (and the apps hit the API) |
-| 3001 | Supabase Studio | Database admin UI — keep private |
-| 8000 | Supabase API (Kong) | Used by the dashboard and the apps |
+| Port (default) | `.env` | Service | Access |
+|---|---|---|---|
+| 3000 | `WEB_PORT` | BusTracker dashboard, `/familia`, and the phone API | Admin, drivers' and parents' phones |
+| 8000 | `API_PORT` | Supabase API (Kong) | The dashboard |
+| 3001 | `STUDIO_PORT` | Supabase Studio | Database admin UI — keep private |
 
-Expose 3000 (and your API) to the internet for the apps to reach; keep 3001 private.
+The phones only need the dashboard port: expose it (ideally behind HTTPS) for drivers on mobile
+data and parents at home; keep Studio private.
 
-> **Running alongside another stack:** BusTracker uses the same ports as some sibling projects (e.g.
-> Taximeter). Run only one such stack at a time, or change the published ports before starting.
+The install picks the next free port when a default is taken (for example by another stack such
+as Taximeter) and writes it to `.env`. To change one later, edit `.env` and run
+`./bustracker update`.
 
 ---
 
@@ -120,8 +123,10 @@ can't open.
 
 ## Email (SMTP) — for parent accounts
 
-Parent accounts are **email-verified**, so GoTrue needs an SMTP sender to send verification emails.
-Set these in `.env` and restart:
+With email, parents confirm their address with a 6-digit code, invitations can be emailed from
+the dashboard, and parents can reset a forgotten password. Run **`./bustracker set-email`** to add
+or change it (it asks the questions, saves `.env` and restarts), or set these in `.env` and run
+`./bustracker update`:
 
 ```
 SMTP_HOST=smtp.yourprovider.com
@@ -132,15 +137,16 @@ SMTP_SENDER_NAME=YourCompany
 SMTP_ADMIN_EMAIL=you@yourcompany.com
 ```
 
-If SMTP is left blank, GoTrue auto-confirms accounts (fine for a dev/admin-only test, but configure
-SMTP before inviting real parents).
+Without email, parents join with the invitation alone (the invitation itself proves who they
+are), and a parent who forgets their password needs a new invitation.
 
 ---
 
 ## Push notifications (FCM / APNs)
 
-Alerts to parents when their app is closed are delivered through Google's and Apple's push gateways,
-which need per-app credentials. Keep the credential files under `secrets/` (git-ignored) and point
+*Not sent yet: planned.* Alerts to parents when their app is closed will go through Google's and
+Apple's push gateways, which need per-app credentials. Today alerts reach parents while the app or
+browser page is open. Keep the credential files under `secrets/` (git-ignored) and point
 `.env` at them:
 
 ```
@@ -151,7 +157,7 @@ PUSH_APNS_TEAM_ID=...
 PUSH_APNS_BUNDLE_ID=...
 ```
 
-Without push, the live map and in-app updates still work; only closed-app alerts are unavailable.
+Without push, the live map and in-app alerts work; only closed-app alerts are unavailable.
 
 ---
 

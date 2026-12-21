@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { addGuardian, removeGuardian, saveStudent, setStudentActive, updateGuardianLink } from "@/lib/actions";
+import { addGuardian, removeGuardian, revokeGuardianAccess, saveStudent, setStudentActive, updateGuardianLink } from "@/lib/actions";
+import { GuardianInvite } from "@/components/dashboard/PhoneCodes";
+import { mailReady } from "@/lib/app/accounts";
 import { Avatar, Icon } from "@/components/brand";
 import { SubmitButton } from "@/components/forms";
 import MapPicker from "@/components/maps/MapPicker";
@@ -41,13 +43,16 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
 
   let st: Student | null = null;
   let home: { lat: number; lng: number } | null = null;
-  let guardians: { guardian: { id: string; name: string; phone: string | null; email: string | null; auth_user_id: string | null } | null; relationship: string | null; is_primary: boolean; notify: boolean; can_authorize_pickup: boolean }[] = [];
+  let guardians: { guardian: { id: string; name: string; phone: string | null; email: string | null; auth_user_id: string | null; email_verified_at: string | null } | null; relationship: string | null; is_primary: boolean; notify: boolean; can_authorize_pickup: boolean }[] = [];
+  const phonesOf = new Map<string, number>();
+  const invitedUntil = new Map<string, string>();
+  const mail = mailReady();
   let memberships: { id: string; leg: "to_school" | "from_school"; seq: number; days_of_week: number[]; route: { id: string; name: string; active: boolean } | null }[] = [];
   if (!creating) {
     const [s, h, g, m] = await Promise.all([
       supa.from("student").select("id, name, school_id, grade, classroom, home_address, care_notes, status, photo_url").eq("id", id).maybeSingle(),
       supa.from("student_geo").select("lat, lng").eq("id", id).maybeSingle(),
-      supa.from("student_guardian").select("relationship, is_primary, notify, can_authorize_pickup, guardian(id, name, phone, email, auth_user_id)").eq("student_id", id),
+      supa.from("student_guardian").select("relationship, is_primary, notify, can_authorize_pickup, guardian(id, name, phone, email, auth_user_id, email_verified_at)").eq("student_id", id),
       supa.from("route_stop").select("id, leg, seq, days_of_week, route(id, name, active)").eq("student_id", id).order("leg"),
     ]);
     if (!s.data) notFound();
@@ -56,6 +61,15 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
     guardians = (g.data ?? []) as unknown as typeof guardians;
     guardians.sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
     memberships = (m.data ?? []) as unknown as typeof memberships;
+    const gids = guardians.map((x) => x.guardian?.id).filter(Boolean) as string[];
+    if (gids.length) {
+      const [d, inv] = await Promise.all([
+        supa.from("device").select("guardian_id").eq("kind", "guardian").eq("revoked", false).in("guardian_id", gids),
+        supa.from("guardian_invite").select("guardian_id, expires_at").is("used_at", null).gt("expires_at", new Date().toISOString()).in("guardian_id", gids),
+      ]);
+      for (const x of d.data ?? []) phonesOf.set(x.guardian_id, (phonesOf.get(x.guardian_id) ?? 0) + 1);
+      for (const x of inv.data ?? []) invitedUntil.set(x.guardian_id, x.expires_at);
+    }
   }
   const pinOf = new Map((schoolPins ?? []).map((p) => [p.id, [p.lat, p.lng] as [number, number]]));
   const center = (st?.school_id && pinOf.get(st.school_id)) || (schoolPins?.[0] ? [schoolPins[0].lat, schoolPins[0].lng] as [number, number] : null);
@@ -153,10 +167,35 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                         <GuardianToggle studentId={st!.id} guardianId={g.guardian.id} field="is_primary" value={g.is_primary} label="Main contact" />
                         <GuardianToggle studentId={st!.id} guardianId={g.guardian.id} field="notify" value={g.notify} label="Gets alerts" />
                         <GuardianToggle studentId={st!.id} guardianId={g.guardian.id} field="can_authorize_pickup" value={g.can_authorize_pickup} label="Can pick up" />
-                        <span className={`bt-chip ${g.guardian.auth_user_id ? "busy" : ""}`} title="Parent app account">
-                          <Icon name="phone" size={12} /> {g.guardian.auth_user_id ? "Has the app" : "No app yet"}
-                        </span>
+                        {(() => {
+                          const n = phonesOf.get(g.guardian.id) ?? 0;
+                          const joined = !!g.guardian.auth_user_id && !!g.guardian.email_verified_at;
+                          const until = invitedUntil.get(g.guardian.id);
+                          return joined
+                            ? <span className="bt-chip go" title="Parent account, email confirmed"><Icon name="phone" size={12} /> Has the app{n ? ` · ${n} device${n === 1 ? "" : "s"}` : " · signed out"}</span>
+                            : until
+                              ? <span className="bt-chip yellow"><Icon name="clock" size={12} /> Invited · {Math.max(1, Math.ceil((new Date(until).getTime() - Date.now()) / 86400000))} d left</span>
+                              : <span className="bt-chip"><Icon name="phone" size={12} /> No app yet</span>;
+                        })()}
                       </div>
+                      <details style={{ marginTop: 10 }}>
+                        <summary className="bt-linkrow" style={{ cursor: "pointer", fontSize: 13, color: "var(--busy)", listStyle: "none" }}>
+                          {g.guardian.auth_user_id && g.guardian.email_verified_at ? "App access…" : "Invite to the app…"}
+                        </summary>
+                        <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
+                          <GuardianInvite guardianId={g.guardian.id} name={g.guardian.name} email={g.guardian.email} mail={mail} />
+                          {g.guardian.auth_user_id && g.guardian.email_verified_at && (
+                            <span className="bt-muted" style={{ fontSize: 12.5 }}>A new invite lets them choose a new password (forgotten password, new phone).</span>
+                          )}
+                          {(phonesOf.get(g.guardian.id) ?? 0) > 0 && (
+                            <form action={revokeGuardianAccess}>
+                              <input type="hidden" name="guardian_id" value={g.guardian.id} />
+                              <input type="hidden" name="student_id" value={st!.id} />
+                              <SubmitButton ghost className="danger" icon="lock" pending="Signing out…" done="Signed out">Sign out all their phones</SubmitButton>
+                            </form>
+                          )}
+                        </div>
+                      </details>
                     </div>
                     <form action={removeGuardian}>
                       <input type="hidden" name="student_id" value={st!.id} />

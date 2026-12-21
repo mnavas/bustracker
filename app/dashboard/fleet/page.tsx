@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createBus, createPerson, setBusDriver, toggleStatus } from "@/lib/actions";
+import { createBus, createPerson, revokeDevice, setBusDriver, toggleStatus } from "@/lib/actions";
+import { DriverPairing } from "@/components/dashboard/PhoneCodes";
 import { Avatar, Icon } from "@/components/brand";
 import { SubmitButton } from "@/components/forms";
 
@@ -29,12 +30,21 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   const { tab: t } = await searchParams;
   const tab: Tab = t === "drivers" || t === "monitors" ? t : "buses";
   const supa = createAdminClient();
-  const [{ data: buses }, { data: drivers }, { data: monitors }, { data: routes }] = await Promise.all([
+  const [{ data: buses }, { data: drivers }, { data: monitors }, { data: routes }, { data: phones }] = await Promise.all([
     supa.from("bus").select("*").order("plate"),
     supa.from("driver").select("*").order("name"),
     supa.from("monitor").select("*").order("name"),
     supa.from("route").select("name, default_bus_id, default_driver_id, default_monitor_id").eq("active", true),
+    supa.from("device").select("id, driver_id, bus_id, label, paired_at, last_seen_at").eq("kind", "driver").eq("revoked", false),
   ]);
+  // Rendered per request on the server, so reading the clock here is fine.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const ago = (iso: string | null) => {
+    if (!iso) return "not used yet";
+    const m = Math.round((now - new Date(iso).getTime()) / 60000);
+    return m < 2 ? "online now" : m < 60 ? `seen ${m} min ago` : m < 1440 ? `seen ${Math.round(m / 60)} h ago` : `seen ${Math.round(m / 1440)} d ago`;
+  };
   const busList = (buses ?? []) as Bus[];
   const driverList = (drivers ?? []) as Person[];
   const monitorList = (monitors ?? []) as Person[];
@@ -147,6 +157,21 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                 </form>
               </div>
             </details>
+            {isDriver && (
+              <div className="bt-card bt-card-pad bt-in bt-in-2" style={{ marginBottom: 16 }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}>
+                  <div className="bt-tile yellow"><Icon name="phone" /></div>
+                  <div>
+                    <h2 className="bt-h2" style={{ margin: 0 }}>Link a driver&apos;s phone</h2>
+                    <div className="bt-muted" style={{ fontSize: 13.5 }}>The driver app shares the bus&apos;s position during a run and lists that run&apos;s children. A new phone replaces the old one.</div>
+                  </div>
+                </div>
+                <DriverPairing
+                  drivers={activeDrivers.map((d) => ({ id: d.id, name: d.name, busId: busList.find((b) => b.current_driver_id === d.id)?.id ?? null }))}
+                  buses={busList.filter((b) => b.status === "active").map((b) => ({ id: b.id, plate: b.plate }))}
+                />
+              </div>
+            )}
             {list.length > 0 && (
               <div className="bt-card bt-in bt-in-3" style={{ overflow: "hidden" }}>
                 <div className="bt-list">
@@ -165,6 +190,13 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                         <div style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                           {bus && <span className="bt-plate">{bus.plate}</span>}
                           <span className="bt-muted">{rs.length ? rs.join(", ") : "No route yet"}</span>
+                          {isDriver && (phones ?? []).filter((ph) => ph.driver_id === p.id).map((ph) => (
+                            <form key={ph.id} action={revokeDevice} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                              <input type="hidden" name="id" value={ph.id} />
+                              <span className="bt-chip busy" title={ph.label ?? "Phone"}><Icon name="phone" size={12} /> App · {ago(ph.last_seen_at)}</span>
+                              <button type="submit" className="bt-btn-ghost danger" style={{ padding: "4px 8px", fontSize: 12 }} title="Sign this phone out">Sign out</button>
+                            </form>
+                          ))}
                         </div>
                         {p.status === "active" ? <span className="bt-chip go">Active</span> : <span className="bt-chip stop">Suspended</span>}
                         <StatusButton table={noun} id={p.id} status={p.status} />

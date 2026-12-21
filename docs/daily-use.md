@@ -40,15 +40,18 @@ Buses report from the driver app (v0.2).
 
 ## How a run works
 
-1. The driver sees the day's assigned **runs** and **starts** one when setting off. The bus then
-   streams its location, and the driver just drives.
-2. For a **from-school** run (everyone boards at the school) the driver first confirms the expected
-   students are aboard ("all aboard"), then starts the route.
+1. The driver sees the day's **runs** in the driver app and **starts** one when setting off. The
+   bus then shares its location (only during the run), and the driver just drives.
+2. For a **from-school** run (everyone boards at the school) the driver first ticks who got on
+   (**¿Quién subió?**); children who didn't are no-shows and their families are told.
 3. As the bus reaches each child's home, BusTracker records the **pickup** (morning) or **drop-off**
    (afternoon) **automatically, from the bus's distance to the home** — no scanning, no roll-call.
-4. If a child isn't there, the driver marks a **no-show**; if something goes wrong, they report an
-   **incident** (breakdown, delay, …).
+4. If a child isn't there, the driver marks a **no-show**; if something goes wrong, they send a
+   **notice** (breakdown, traffic, closed road, a child unwell, …).
 5. The driver **ends** the run when it's complete.
+
+With no signal, the driver app keeps everything and sends it when the signal returns. Details for
+drivers and parents: [phones.md](phones.md).
 
 > Because attendance comes from distance (the driver is focused on driving, not tapping), alerts can
 > occasionally be a little late — a known trade-off tuned by the approach/arrival settings.
@@ -57,8 +60,9 @@ Buses report from the driver app (v0.2).
 
 ## Attendance
 
-**Today** will show each run's board live (with the driver app): every student moving through *pending →
-approaching → on board → dropped off* (or *absent* / *no-show*). Run history keeps the bus's route
+**Today** shows each run live: its status (*boarding*, *on the road*, *done*) and every child
+moving through *waiting → near → on the bus → home* (or *absent* / *no-show*), plus the notices the
+driver sent. Run history keeps the bus's route
 trail and the time + place of each pickup and drop-off, so "did my child get picked up?" is always
 answerable from stored data.
 
@@ -70,8 +74,10 @@ answerable from stored data.
   route their child is assigned to while it is active** — e.g. the daily round trip every day (even
   when the child isn't aboard that day) and an academy return whenever it runs.
 - On days the child actually rides, the parent also sees a **live ETA to their home/stop**.
-- Parents get **push alerts** (when enabled): bus **approaching**, child **on board**, child
-  **dropped off**, plus run-started and delay/incident notices.
+- Parents get **alerts**: bus **near home**, child **on board**, child **home**, child **didn't
+  come out**, plus run-started and the driver's notices. Today they arrive while the parent app or
+  the parent's browser page is open; push notifications (app closed) come later.
+- Parents don't need the app: the invitation link opens the same thing in a browser.
 - A parent only ever sees a **bus position** for their own child's assigned routes — never other
   children, other homes, or the wider fleet.
 
@@ -87,9 +93,8 @@ removes the child from the driver's list and from proximity evaluation for that 
 
 ## Incidents & delays
 
-When a driver reports an incident (breakdown, accident, traffic delay, road closure, medical), you're
-alerted on the dashboard and can **broadcast** a short message (e.g. "running ~15 min late") to the
-guardians of that run.
+When a driver sends a notice (breakdown, accident, traffic delay, road closure, medical), it
+appears on that run in **Today**, and the families of the children on the bus are told at once.
 
 ---
 

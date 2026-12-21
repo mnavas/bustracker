@@ -1,0 +1,336 @@
+/* Runs for the driver app: what's scheduled today, starting a run (its roster with
+   absences applied), the school muster, stop actions, ending, and the
+   distance-to-home engine that turns streamed positions into pickups, drop-offs
+   and parent alerts (docs/geofencing.md). The server decides; the phone only drives. */
+
+import { alert } from "@/lib/app/notify";
+import { company, coords, db, dowOf, firstName, localNow, metres, wkt, type Company, type DriverDevice } from "@/lib/app/core";
+
+export type Leg = "to_school" | "from_school";
+const LEGS_OF: Record<string, Leg[]> = { round: ["to_school", "from_school"], to_school: ["to_school"], from_school: ["from_school"] };
+const hhmm = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat("es-EC", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+
+interface RouteRow {
+  id: string; name: string; direction: string; is_academy: boolean; school_id: string;
+  default_bus_id: string | null; default_driver_id: string | null; active: boolean;
+}
+
+/** Routes this driver works: theirs by default, or the bus their phone is paired to. */
+export async function driverRoutes(dev: DriverDevice): Promise<RouteRow[]> {
+  const { data } = await db().from("route").select("id, name, direction, is_academy, school_id, default_bus_id, default_driver_id, active").eq("active", true);
+  return (data ?? []).filter((r) => r.default_driver_id === dev.driver_id || (!!dev.bus_id && r.default_bus_id === dev.bus_id));
+}
+
+async function noServiceSchools(date: string) {
+  const { data } = await db().from("school_calendar").select("school_id, is_service").eq("service_date", date);
+  const off = new Set<string | null>((data ?? []).filter((d) => !d.is_service).map((d) => d.school_id));
+  return (schoolId: string) => off.has(null) || off.has(schoolId);
+}
+
+/** Who rides a route's leg on a date (active memberships for that weekday, active students). */
+async function riders(routeId: string, leg: Leg, date: string) {
+  const dow = dowOf(date);
+  const { data } = await db()
+    .from("route_stop")
+    .select("id, student_id, seq, days_of_week, stop_geog, student:student_id(name, status, home_geog)")
+    .eq("route_id", routeId).eq("leg", leg).eq("active", true).order("seq");
+  return (data ?? [])
+    .filter((s) => (s.days_of_week ?? []).includes(dow))
+    .map((s) => ({ ...s, student: s.student as unknown as { name: string; status: string; home_geog: string | null } | null }))
+    .filter((s) => s.student?.status === "active");
+}
+
+/** Today's legs for this driver, with any run already started. */
+export async function today(dev: DriverDevice) {
+  const c = await company();
+  const now = localNow(c.timezone);
+  const routes = await driverRoutes(dev);
+  if (routes.length === 0) return { date: now.date, runs: [] };
+  const supa = db();
+  const ids = routes.map((r) => r.id);
+  const [{ data: scheds }, { data: runs }, { data: schools }, isOff] = await Promise.all([
+    supa.from("route_schedule").select("route_id, days_of_week, am_departure_time, pm_departure_time, active").in("route_id", ids).eq("active", true),
+    supa.from("run").select("id, route_id, leg, status, started_at, ended_at").in("route_id", ids).eq("service_date", now.date),
+    supa.from("school").select("id, name"),
+    noServiceSchools(now.date),
+  ]);
+  const schoolName = new Map((schools ?? []).map((s) => [s.id, s.name]));
+  const out = [];
+  for (const r of routes) {
+    const sched = (scheds ?? []).find((s) => s.route_id === r.id);
+    if (!sched || !(sched.days_of_week ?? []).includes(now.dow) || isOff(r.school_id)) continue;
+    for (const leg of LEGS_OF[r.direction] ?? []) {
+      const run = (runs ?? []).find((x) => x.route_id === r.id && x.leg === leg);
+      const list = await riders(r.id, leg, now.date);
+      out.push({
+        route_id: r.id, route: r.name, leg, academy: r.is_academy, school: schoolName.get(r.school_id) ?? "",
+        time: (leg === "to_school" ? sched.am_departure_time : sched.pm_departure_time)?.slice(0, 5) ?? null,
+        students: list.length,
+        run: run ? { id: run.id, status: run.status, started_at: run.started_at, ended_at: run.ended_at } : null,
+      });
+    }
+  }
+  out.sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
+  return { date: now.date, runs: out };
+}
+
+/** Start (or pick up again) today's run of a route leg. */
+export async function startRun(dev: DriverDevice, routeId: string, leg: Leg) {
+  const c = await company();
+  const now = localNow(c.timezone);
+  const route = (await driverRoutes(dev)).find((r) => r.id === routeId);
+  if (!route || !(LEGS_OF[route.direction] ?? []).includes(leg)) return { error: "not_allowed" as const };
+  const supa = db();
+  const { data: existing } = await supa.from("run").select("id, status").eq("route_id", routeId).eq("service_date", now.date).eq("leg", leg).maybeSingle();
+  if (existing && ["boarding", "active"].includes(existing.status)) return { runId: existing.id as string };
+  if (existing && existing.status === "completed") return { error: "done" as const };
+
+  const status = leg === "from_school" ? "boarding" : "active";
+  const row = { route_id: routeId, bus_id: dev.bus_id ?? route.default_bus_id, driver_id: dev.driver_id, service_date: now.date, leg, status, started_at: new Date().toISOString() };
+  const ins = existing
+    ? await supa.from("run").update(row).eq("id", existing.id).select("id").single()
+    : await supa.from("run").insert(row).select("id").single();
+  if (ins.error) throw new Error(ins.error.message);
+  const runId = ins.data.id as string;
+
+  // The roster, with absences the parents reported applied up front.
+  const list = await riders(routeId, leg, now.date);
+  const { data: abs } = await supa.from("absence").select("id, student_id, shift").eq("service_date", now.date).in("student_id", list.map((s) => s.student_id));
+  const shift = leg === "to_school" ? "am" : "pm";
+  await supa.from("run_stop").delete().eq("run_id", runId);
+  const stops = list.map((s, i) => {
+    const a = (abs ?? []).find((x) => x.student_id === s.student_id && (x.shift === "both" || x.shift === shift));
+    return { run_id: runId, student_id: s.student_id, seq: i + 1, stop_geog: s.stop_geog ?? s.student?.home_geog ?? null, status: a ? "absent" : "pending", exception_id: a?.id ?? null };
+  });
+  if (stops.length) {
+    const { error } = await supa.from("run_stop").insert(stops);
+    if (error) throw new Error(error.message);
+  }
+  if (leg === "to_school") {
+    await alert("run_started", {
+      runId, studentIds: stops.filter((s) => s.status === "pending").map((s) => s.student_id),
+      text: (n) => ({ title: "El bus salió", body: `${route.name}: te avisamos cuando esté cerca de casa de ${n}.` }),
+    });
+  }
+  return { runId };
+}
+
+/** A run of this driver's, from today. */
+export async function ownRun(dev: DriverDevice, runId: string) {
+  const c = await company();
+  const { data: run } = await db().from("run").select("id, route_id, bus_id, driver_id, service_date, leg, status, started_at, ended_at").eq("id", runId).maybeSingle();
+  if (!run || run.service_date !== localNow(c.timezone).date) return null;
+  const mine = run.driver_id === dev.driver_id || (await driverRoutes(dev)).some((r) => r.id === run.route_id);
+  return mine ? { run, company: c } : null;
+}
+
+/** Everything the driver's screen shows for one run — only this run's children. */
+export async function runDetail(runId: string) {
+  const supa = db();
+  const { data: run } = await supa.from("run").select("id, route_id, bus_id, leg, status, started_at, ended_at, route:route_id(name, school_id)").eq("id", runId).single();
+  const route = run!.route as unknown as { name: string; school_id: string };
+  const [{ data: stops }, { data: school }, schoolPos, { data: incidents }, { data: bus }] = await Promise.all([
+    supa.from("run_stop").select("id, student_id, seq, status, boarded_at, dropped_at, marked_by, closest_distance_m, student:student_id(name, photo_url, care_notes, home_address)").eq("run_id", runId).order("seq"),
+    supa.from("school").select("name, address").eq("id", route.school_id).maybeSingle(),
+    coords("school_geo", [route.school_id]),
+    supa.from("incident").select("id, kind, note, created_at").eq("run_id", runId).order("created_at"),
+    run!.bus_id ? supa.from("bus").select("plate").eq("id", run!.bus_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const pos = await coords("run_stop_geo", (stops ?? []).map((s) => s.id));
+  return {
+    id: run!.id, leg: run!.leg as Leg, status: run!.status, started_at: run!.started_at, ended_at: run!.ended_at,
+    route: route.name, plate: bus?.plate ?? null,
+    school: { name: school?.name ?? "", address: school?.address ?? null, ...(schoolPos.get(route.school_id) ?? {}) },
+    stops: (stops ?? []).map((s) => {
+      const st = s.student as unknown as { name: string; photo_url: string | null; care_notes: string | null; home_address: string | null };
+      return {
+        student_id: s.student_id, seq: s.seq, status: s.status, name: st.name, photo_url: st.photo_url,
+        care_notes: st.care_notes, address: st.home_address, boarded_at: s.boarded_at, dropped_at: s.dropped_at,
+        marked_by: s.marked_by, ...(pos.get(s.id) ?? { lat: null, lng: null }),
+      };
+    }),
+    incidents: incidents ?? [],
+  };
+}
+
+/** The school muster (going-home legs): who got on. Everyone else is marked "didn't board". */
+export async function board(runId: string, present: string[], tz: string, routeName: string) {
+  const supa = db();
+  const at = new Date().toISOString();
+  const { data: stops } = await supa.from("run_stop").select("id, student_id, status").eq("run_id", runId);
+  const on = (stops ?? []).filter((s) => s.status === "pending" && present.includes(s.student_id));
+  const missed = (stops ?? []).filter((s) => s.status === "pending" && !present.includes(s.student_id));
+  if (on.length) await supa.from("run_stop").update({ status: "onboard", boarded_at: at, marked_by: "driver" }).in("id", on.map((s) => s.id));
+  if (missed.length) await supa.from("run_stop").update({ status: "no_show", marked_by: "driver" }).in("id", missed.map((s) => s.id));
+  await supa.from("run").update({ status: "active" }).eq("id", runId);
+  await alert("child_boarded", {
+    runId, studentIds: on.map((s) => s.student_id),
+    text: (n) => ({ title: `${n} subió al bus`, body: `Subió en el colegio a las ${hhmm(at, tz)} (${routeName}). Te avisamos cuando esté cerca de casa.` }),
+  });
+  await alert("child_missed", {
+    runId, studentIds: missed.map((s) => s.student_id),
+    text: (n) => ({ title: `${n} no subió al bus`, body: `${n} no estaba a la salida del colegio (${routeName}). Si ya pasaste a recoger a ${n}, no hace falta hacer nada.` }),
+  });
+}
+
+/** One-tap actions on a stop. */
+export async function stopAction(runId: string, leg: Leg, studentId: string, action: string, tz: string) {
+  const supa = db();
+  const { data: s } = await supa.from("run_stop").select("id, status, boarded_at").eq("run_id", runId).eq("student_id", studentId).maybeSingle();
+  if (!s) return false;
+  const at = new Date().toISOString();
+  if (action === "no_show" || action === "skip") {
+    await supa.from("run_stop").update({ status: action === "skip" ? "skipped" : "no_show", marked_by: "driver" }).eq("id", s.id);
+    if (action === "no_show") {
+      await alert("child_missed", {
+        runId, studentIds: [studentId],
+        text: (n) => leg === "to_school"
+          ? { title: `${n} no salió al bus`, body: `El bus pasó por casa a las ${hhmm(at, tz)} y ${n} no salió. El bus siguió su ruta.` }
+          : { title: `Entrega pendiente de ${n}`, body: `El conductor no pudo dejar a ${n} en casa. La empresa te llamará.` },
+      });
+    }
+  } else if (action === "done") {
+    if (leg === "to_school") {
+      await supa.from("run_stop").update({ status: "onboard", boarded_at: at, marked_by: "driver" }).eq("id", s.id);
+      await alert("child_boarded", { runId, studentIds: [studentId], text: (n) => ({ title: `${n} subió al bus`, body: `Recogimos a ${n} a las ${hhmm(at, tz)}.` }) });
+    } else {
+      await supa.from("run_stop").update({ status: "dropped", dropped_at: at, marked_by: "driver" }).eq("id", s.id);
+      await alert("child_dropped", { runId, studentIds: [studentId], text: (n) => ({ title: `${n} llegó a casa`, body: `${n} bajó del bus a las ${hhmm(at, tz)}.` }) });
+    }
+  } else if (action === "undo") {
+    const back = leg === "from_school" && s.boarded_at ? "onboard" : "pending";
+    await supa.from("run_stop").update({ status: back, marked_by: null, arrival_since: null, ...(leg === "to_school" ? { boarded_at: null } : { dropped_at: null }) }).eq("id", s.id);
+    await supa.from("geofence_event").delete().eq("run_id", runId).eq("student_id", studentId).eq("kind", "arrival_enter");
+  } else return false;
+  return true;
+}
+
+export async function endRun(runId: string, busId: string | null) {
+  const supa = db();
+  await supa.from("run").update({ status: "completed", ended_at: new Date().toISOString() }).eq("id", runId);
+  if (busId) await supa.from("bus_position").update({ on_run: false }).eq("bus_id", busId).eq("run_id", runId);
+}
+
+// ── The engine ─────────────────────────────────────────────────────────────
+
+export interface Fix { lat: number; lng: number; at: number; speed?: number | null; heading?: number | null; accuracy?: number | null }
+
+/** km/h used for "minutes away": the bus's own speed when moving, else a city average. */
+const etaSpeed = (kmh: number | null | undefined) => Math.min(60, Math.max(12, kmh && kmh > 8 ? kmh : 22));
+
+/**
+ * Positions from the phone (in order; a batch after a dead zone too). Stores the
+ * trail and the bus's latest position, then checks each waiting stop: near enough
+ * → "approaching" alert once; within the arrival radius for the dwell time → picked
+ * up / dropped off, once (geofence_event is the latch).
+ */
+export async function ingest(run: { id: string; leg: string; bus_id: string | null; status: string }, fixes: Fix[], c: Company) {
+  const supa = db();
+  const pts = fixes.filter((f) => Number.isFinite(f.at)).sort((a, b) => a.at - b.at).slice(-500);
+  if (pts.length === 0) return { changed: [] as string[] };
+  const kmh = (f: Fix) => (typeof f.speed === "number" && f.speed >= 0 ? f.speed * 3.6 : null);
+
+  // Trail + live position
+  const { data: last } = await supa.from("route_point").select("seq").eq("run_id", run.id).order("seq", { ascending: false }).limit(1).maybeSingle();
+  let seq = last?.seq ?? 0;
+  await supa.from("route_point").insert(pts.map((p) => ({ run_id: run.id, seq: ++seq, geog: wkt(p), speed: kmh(p), at: new Date(p.at).toISOString() })));
+  const latest = pts[pts.length - 1];
+  if (run.bus_id) {
+    const { data: cur } = await supa.from("bus_position").select("updated_at").eq("bus_id", run.bus_id).maybeSingle();
+    if (!cur || new Date(cur.updated_at).getTime() <= latest.at) {
+      await supa.from("bus_position").upsert({
+        bus_id: run.bus_id, geog: wkt(latest), heading: latest.heading ?? null, speed: kmh(latest),
+        on_run: true, run_id: run.id, updated_at: new Date(latest.at).toISOString(),
+      });
+    }
+  }
+  if (run.status !== "active") return { changed: [] };
+
+  // Stops still waiting for the bus
+  const waiting = run.leg === "to_school" ? ["pending", "approaching"] : ["onboard"];
+  const { data: stops } = await supa.from("run_stop")
+    .select("id, student_id, seq, status, approach_notified_at, arrival_since, closest_distance_m")
+    .eq("run_id", run.id).in("status", waiting).order("seq");
+  if (!stops?.length) return { changed: [] };
+  const pos = await coords("run_stop_geo", stops.map((s) => s.id));
+  // "Bus is near" goes to the next home in the route's order only: a later home can
+  // be close in a straight line while the bus still has other children to pick up first.
+  const nextId = stops.find((s) => pos.has(s.id))?.id;
+  const { data: rname } = await supa.from("run").select("route:route_id(name)").eq("id", run.id).single();
+  const routeName = (rname?.route as unknown as { name: string } | null)?.name ?? "";
+  const changed: string[] = [];
+  const now = Date.now();
+
+  for (const s of stops) {
+    const home = pos.get(s.id);
+    if (!home) continue;
+    let closest = s.closest_distance_m == null ? Infinity : Number(s.closest_distance_m);
+    let since = s.arrival_since ? new Date(s.arrival_since).getTime() : null;
+    let approached = !!s.approach_notified_at;
+    let arrivedAt: Fix | null = null;
+    let approachFix: { f: Fix; min: number } | null = null;
+
+    for (const f of pts) {
+      const d = metres(f, home);
+      closest = Math.min(closest, d);
+      const etaMin = d / (etaSpeed(kmh(f)) / 3.6) / 60;
+      const fresh = now - f.at <= c.position_stale_s * 1000;
+      if (!approached && fresh && s.id === nextId && (d <= c.approach_radius_m || etaMin <= c.approach_eta_min) && d > c.arrival_radius_m) {
+        approached = true;
+        approachFix = { f, min: Math.max(1, Math.round(etaMin)) };
+      }
+      if (d <= c.arrival_radius_m) {
+        since ??= f.at;
+        if (f.at - since >= c.arrival_dwell_s * 1000) { arrivedAt = f; break; }
+      } else if (d > c.arrival_radius_m * 2) {
+        since = null;
+      }
+    }
+
+    const patch: Record<string, unknown> = { closest_distance_m: Number.isFinite(closest) ? Math.round(closest) : null, arrival_since: since ? new Date(since).toISOString() : null };
+
+    if (approachFix && !arrivedAt) {
+      const { data: latch } = await supa.from("geofence_event")
+        .upsert({ run_id: run.id, student_id: s.student_id, kind: "approach_enter", geog: wkt(approachFix.f), distance_m: Math.round(metres(approachFix.f, home)), at: new Date(approachFix.f.at).toISOString() },
+          { onConflict: "run_id,student_id,kind", ignoreDuplicates: true })
+        .select("id");
+      if (latch?.length) {
+        patch.approach_notified_at = new Date().toISOString();
+        if (run.leg === "to_school") patch.status = "approaching";
+        const min = approachFix.min;
+        await alert("bus_approaching", {
+          runId: run.id, studentIds: [s.student_id],
+          text: (n) => run.leg === "to_school"
+            ? { title: "El bus está cerca", body: `Llega por ${n} en unos ${min} min: es hora de salir a la puerta.` }
+            : { title: `${n} está por llegar`, body: `El bus llega a casa en unos ${min} min.` },
+        });
+        changed.push(s.student_id);
+      }
+    }
+
+    if (arrivedAt) {
+      const { data: latch } = await supa.from("geofence_event")
+        .upsert({ run_id: run.id, student_id: s.student_id, kind: "arrival_enter", geog: wkt(arrivedAt), distance_m: Math.round(metres(arrivedAt, home)), at: new Date(arrivedAt.at).toISOString() },
+          { onConflict: "run_id,student_id,kind", ignoreDuplicates: true })
+        .select("id");
+      if (latch?.length) {
+        const at = new Date(arrivedAt.at).toISOString();
+        Object.assign(patch, run.leg === "to_school"
+          ? { status: "onboard", boarded_at: at, boarded_geog: wkt(arrivedAt), marked_by: "gps", approach_notified_at: s.approach_notified_at ?? new Date().toISOString() }
+          : { status: "dropped", dropped_at: at, dropped_geog: wkt(arrivedAt), marked_by: "gps" });
+        await alert(run.leg === "to_school" ? "child_boarded" : "child_dropped", {
+          runId: run.id, studentIds: [s.student_id],
+          text: (n) => run.leg === "to_school"
+            ? { title: `${n} subió al bus`, body: `Recogimos a ${n} en casa a las ${hhmm(at, c.timezone)} (${routeName}).` }
+            : { title: `${n} llegó a casa`, body: `${n} bajó del bus a las ${hhmm(at, c.timezone)}.` },
+        });
+        changed.push(s.student_id);
+      }
+    }
+    await supa.from("run_stop").update(patch).eq("id", s.id);
+  }
+  return { changed };
+}
+
+export { firstName };

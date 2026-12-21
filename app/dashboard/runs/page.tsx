@@ -7,6 +7,21 @@ export const dynamic = "force-dynamic";
 
 type Leg = "to_school" | "from_school";
 
+const RUN_CHIP: Record<string, [string, string]> = {
+  boarding: ["Boarding at school", "yellow"], active: ["On the road", "go"], completed: ["Done", ""], cancelled: ["Cancelled", "stop"], planned: ["Planned", ""],
+};
+const STOP_WORD: Record<string, string> = {
+  pending: "Waiting for the bus", approaching: "Bus is near", onboard: "On board", dropped: "Dropped off home",
+  absent: "Reported absent", no_show: "Didn't show / didn't board", skipped: "Skipped",
+};
+const STOP_TONE: Record<string, [string, string]> = {
+  approaching: ["var(--accent-soft)", "var(--accent)"], onboard: ["var(--busy-soft)", "var(--busy)"],
+  dropped: ["var(--go-soft)", "var(--go)"], no_show: ["var(--stop-soft)", "var(--stop)"],
+};
+const INCIDENT_WORD: Record<string, string> = {
+  breakdown: "Breakdown", accident: "Accident", traffic_delay: "Traffic delay", road_closure: "Road closed", medical: "Medical", other: "Driver report",
+};
+
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const { day } = await searchParams;
   const supa = createAdminClient();
@@ -22,6 +37,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   ]);
   const tz = company.data?.timezone || "America/Guayaquil";
   const today = todayIn(tz);
+  const [liveRuns, liveStops, incidents] = await Promise.all([
+    supa.from("run").select("id, route_id, leg, status, started_at, ended_at").eq("service_date", today.date),
+    supa.from("run_stop").select("run_id, student_id, status, marked_by, run!inner(service_date)").eq("run.service_date", today.date),
+    supa.from("incident").select("run_id, kind, note, created_at, run!inner(service_date)").eq("run.service_date", today.date),
+  ]);
   const dow = day !== undefined && /^[0-6]$/.test(day) ? Number(day) : today.dow;
   const isToday = dow === today.dow;
   const name = (rows: { id: string; name?: string; plate?: string }[] | null, id: string | null) =>
@@ -29,8 +49,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const absentToday = (sid: string, leg: Leg) =>
     isToday && (absences.data ?? []).some((a) => a.student_id === sid && a.service_date === today.date && (a.shift === "both" || a.shift === (leg === "to_school" ? "am" : "pm")));
 
-  type Rider = { id: string; name: string; photo_url: string | null; absent: boolean };
-  const runs: { routeId: string; route: string; school: string; leg: Leg; time: string | null; academy: boolean; plate?: string; driver?: string; monitor?: string; riders: Rider[] }[] = [];
+  type Rider = { id: string; name: string; photo_url: string | null; absent: boolean; state?: string };
+  const runs: { live?: { id: string; status: string; started_at: string | null; ended_at: string | null; incidents: { kind: string; note: string | null }[] }; routeId: string; route: string; school: string; leg: Leg; time: string | null; academy: boolean; plate?: string; driver?: string; monitor?: string; riders: Rider[] }[] = [];
   for (const r of routes.data ?? []) {
     const sched = (schedules.data ?? []).find((x) => x.route_id === r.id && x.active);
     if (!sched || !(sched.days_of_week ?? []).includes(dow)) continue;
@@ -40,8 +60,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         .filter((s) => s.route_id === r.id && s.leg === leg && (s.days_of_week ?? []).includes(dow))
         .map((s) => s.student as unknown as { id: string; name: string; status: string; photo_url: string | null } | null)
         .filter((st): st is NonNullable<typeof st> => !!st && st.status === "active")
-        .map((st) => ({ id: st.id, name: st.name, photo_url: st.photo_url, absent: absentToday(st.id, leg) }));
+        .map((st): Rider => ({ id: st.id, name: st.name, photo_url: st.photo_url, absent: absentToday(st.id, leg) }));
+      const lr = isToday ? (liveRuns.data ?? []).find((x) => x.route_id === r.id && x.leg === leg) : undefined;
+      if (lr) for (const rd of riders) rd.state = (liveStops.data ?? []).find((x) => x.run_id === lr.id && x.student_id === rd.id)?.status;
       runs.push({
+        live: lr ? { ...lr, incidents: (incidents.data ?? []).filter((i) => i.run_id === lr.id) } : undefined,
         routeId: r.id, route: r.name, school: (r.school as unknown as { name: string } | null)?.name ?? "", leg, academy: r.is_academy,
         time: leg === "to_school" ? sched.am_departure_time : sched.pm_departure_time,
         plate: name(buses.data as { id: string; plate: string }[], r.default_bus_id)?.plate,
@@ -61,7 +84,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <h1 className="bt-h1">{isToday ? "Today" : `Every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dow]}`}</h1>
           <p>
             {runs.length === 0 ? "No runs on this day." : `${runs.length} run${runs.length === 1 ? "" : "s"}, ${riding.size} student${riding.size === 1 ? "" : "s"} riding.`}{" "}
-            Live progress (who&apos;s on board, who&apos;s been dropped off) arrives with the driver app in v0.2.
+            {isToday ? "Live from the driver app: who's on board and who's home. Refreshes when you reload." : ""}
           </p>
         </div>
       </div>
@@ -99,7 +122,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     {r.academy && <span className="bt-chip busy">Academy</span>}
                   </div>
                 </div>
-                <span className={`bt-chip ${r.leg === "to_school" ? "yellow" : "busy"}`}>{r.leg === "to_school" ? "AM" : "PM"}</span>
+                <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
+                  <span className={`bt-chip ${r.leg === "to_school" ? "yellow" : "busy"}`}>{r.leg === "to_school" ? "AM" : "PM"}</span>
+                  {r.live && <span className={`bt-chip ${RUN_CHIP[r.live.status]?.[1] ?? ""}`}>{RUN_CHIP[r.live.status]?.[0] ?? r.live.status}</span>}
+                </div>
               </div>
               <div style={{ padding: "0 22px 18px" }}>
                 {r.riders.length === 0 ? (
@@ -107,7 +133,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 ) : (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                     {r.riders.map((st, k) => (
-                      <Link key={st.id} href={`/dashboard/students/${st.id}`} className="bt-rider" style={{ opacity: st.absent ? 0.5 : 1 }} title={st.absent ? "Reported absent" : `Stop ${k + 1}`}>
+                      <Link key={st.id} href={`/dashboard/students/${st.id}`} className="bt-rider" style={{ opacity: st.absent || st.state === "absent" ? 0.5 : 1, ...(st.state && STOP_TONE[st.state] ? { background: STOP_TONE[st.state][0], borderColor: STOP_TONE[st.state][1] } : {}) }} title={st.state ? STOP_WORD[st.state] ?? st.state : st.absent ? "Reported absent" : `Stop ${k + 1}`}>
                         <span className="bt-num" style={{ fontSize: 11, color: "var(--muted)" }}>{k + 1}</span>
                         <Avatar name={st.name} src={st.photo_url} size={22} />
                         <span style={{ textDecoration: st.absent ? "line-through" : "none" }}>{st.name.split(" ")[0]}</span>
@@ -115,6 +141,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     ))}
                   </div>
                 )}
+                {r.live?.incidents.map((inc, j) => (
+                  <div key={j} role="note" style={{ marginTop: 10, background: "var(--stop-soft)", color: "#8a2626", borderRadius: 10, padding: "8px 11px", fontSize: 13 }}>
+                    <strong>{INCIDENT_WORD[inc.kind] ?? "Incident"}</strong>{inc.note ? `: ${inc.note}` : ""}
+                  </div>
+                ))}
               </div>
             </div>
           ))}

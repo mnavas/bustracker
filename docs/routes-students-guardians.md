@@ -50,12 +50,14 @@ A **guardian** (parent/tutor) has a name, phone, email, and relationship. Link g
 
 - A child may have **several guardians**; a guardian may have **several children**.
 - On the student's page, chips switch **Main contact**, **Gets alerts** and **Can pick up** for each
-  guardian. The first guardian added becomes the main contact. **Has the app** shows once the parent
-  app is linked (v0.3).
+  guardian. The first guardian added becomes the main contact. A second chip shows **Has the app**,
+  **Invited** or **No app yet**.
+- A parent on two children (or two families) is one person with one account, matched by email.
 
-*Coming with the parent app (v0.3):* send each guardian an **invite** to the parent app. They create and verify an account (parent
-accounts are mandatory by default, so a child's data is never reachable anonymously) and immediately
-see their own child(ren) — and nothing else.
+**Invite to the app…** on each guardian sends or shows an **invitation** (email, or a QR to show
+or print). The parent chooses a password, confirms their email with a code when email is set up,
+and sees their own child(ren) and nothing else, in the app or in a browser. See
+[phones.md → Invite a parent](phones.md#invite-a-parent).
 
 ---
 
@@ -113,16 +115,17 @@ isn't expected on the regular return and is never flagged as a no-show.
 
 ---
 
-## Pairing a bus (QR) *(coming with the driver app, v0.2)*
+## Linking a driver's phone (QR)
 
 Phones join your server by scanning a QR — no app-store account linking, no central cloud.
 
-1. In **Buses & staff**, open the bus/driver and generate a **pairing QR**.
-2. The driver scans it once in the driver app.
-3. The app receives a scoped token and learns which bus it's bound to.
+1. In **Buses & staff → Drivers**, pick the driver and the bus under **Link a driver's phone** and
+   press **Show code**.
+2. The driver scans it once in the driver app (or types the server and the code).
+3. The app receives its own key and learns which driver and bus it's for.
 
 A pairing code is single-use and short-lived; the device token it issues is long-lived but
-**revocable** — if a phone is lost, revoke it from the dashboard and re-pair a new one. A driver's
+**revocable** — if a phone is lost, press **Sign out** on the driver's row and link a new one. A driver's
 app only ever shows the students on its **current run**, for the **current day**.
 
 ---

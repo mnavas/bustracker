@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.2.0 — 2026-12-20 · The phones
+
+### New
+- **Drivers' phones.** Buses & staff → Drivers → **Link a driver's phone** shows a one-time QR
+  (15 minutes, once) to scan in the driver app, or a code to type. Each driver's row shows when
+  the phone was last seen and a **Sign out** button.
+- **Runs from the driver app:** start the run; going to school, the bus stopping at a house marks
+  the child **on the bus**, and going home, **home**, from GPS alone. The driver can mark
+  **didn't come out**, skip a stop, undo, and send a **notice** (traffic, closed road, breakdown,
+  a child unwell). Going home starts with a **who got on** checklist at school. Positions and taps
+  made without signal are sent when it returns.
+- **Parents' invitations:** on each guardian, **Invite to the app…** emails the invitation or
+  shows a QR. The parent chooses a password and, with email set up, confirms a 6-digit code. One
+  account per email covers all their children. Chips show **Has the app**, **Invited** or
+  **No app yet**; **Sign out all their phones** ends their sessions.
+- **For parents, in the app or a browser** (`/familia`, the same invitation link): each child's
+  status today, the **bus live on a map with the minutes to the door** (only during their child's
+  run), alerts, **absences** (the driver's list updates at once), a month of history, alert
+  settings per child, and their name and phone.
+- **Alerts:** run started, bus near home, on the bus, home, didn't come out, the driver's notices,
+  absence received. They reach parents while the app or page is open (push notifications come
+  later). Settings' alert switches and quiet hours apply.
+- **Today** shows each run live: its status, each child's state, and the driver's notices.
+- **Email for parents:** the install asks for it (step 5), and `./bustracker set-email` adds or
+  changes it later. Parents can reset a forgotten password with an emailed code.
+- **The phone API** for the apps and the parent page: [docs/app-api.md](docs/app-api.md). New
+  guide: [docs/phones.md](docs/phones.md).
+
+### Changed
+- **Ports:** the install takes the next free port when 3000, 8000, 3001 or 8443 is in use, saves
+  them in `.env`, and the startup links show them.
+- The image builds with `npm ci`, has a health check, and no longer copies `.env` or other secrets
+  in.
+
+### Fixed
+- The install's "not ready" check failed on every install (it called the API without its key).
+- Supabase Studio couldn't open tables (its metadata service was missing).
+- `add-admin` called the API on the wrong address when the public one differs.
+
+### Upgrading from 0.1.0
+Run `./bustracker update`. It applies the new database changes (0014), fills in the new `.env`
+settings (ports, network address) and rebuilds. To let parents confirm their email and receive
+invitations, run `./bustracker set-email`.
+
 ## 0.1.0 — 2026-12-19 · The company dashboard ("Morning route")
 
 ### New

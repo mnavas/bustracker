@@ -1,12 +1,11 @@
-import type { Metadata } from "next";
-import { Figtree, JetBrains_Mono, Lexend } from "next/font/google";
-import "./globals.css";
-
+import type { Metadata, Viewport } from "next";
 // Lexend (friendly, very legible) for titles and big numbers, Figtree for reading,
-// JetBrains Mono for plates, times and codes.
-const lexend = Lexend({ subsets: ["latin"], variable: "--font-lexend" });
-const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains" });
+// JetBrains Mono for plates, times and codes. Bundled, not fetched from Google:
+// the Docker build has no access to fonts.googleapis.com.
+import "@fontsource-variable/lexend";
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/jetbrains-mono";
+import "./globals.css";
 
 export const metadata: Metadata = {
   title: "BusTracker",
@@ -14,11 +13,13 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.svg" },
 };
 
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0f1630" };
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${lexend.variable} ${figtree.variable} ${mono.variable}`}>
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

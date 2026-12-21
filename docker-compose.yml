@@ -187,8 +187,8 @@ services:
     networks:
       - bustracker
     ports:
-      - "8000:8000"   # Supabase API (used by apps as SUPABASE_URL)
-      - "8443:8443"   # Supabase API (HTTPS, needs cert)
+      - "${API_PORT:-8000}:8000"         # Supabase API (dashboard sign-in)
+      - "${API_HTTPS_PORT:-8443}:8443"   # Supabase API (HTTPS, needs cert)
     depends_on:
       db:
         condition: service_healthy
@@ -218,11 +218,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
     restart: unless-stopped
     networks:
       - bustracker
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
     depends_on:
       kong:
         condition: service_healthy
@@ -233,6 +237,16 @@ services:
       SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
       INTERNAL_SECRET: ${INTERNAL_SECRET}
+      # Parent sign-up codes and invites go out by email when SMTP is set (.env)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-}
+      SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-}
+      # For the startup message: the container can't see the computer's address.
+      HOST_LAN_IP: ${HOST_LAN_IP:-}
+      PUBLIC_PORT: ${WEB_PORT:-3000}
 
   # ─────────────────────────────────────────────
   # Supabase Studio — optional admin DB UI (port 3001, keep private)
@@ -243,16 +257,38 @@ services:
     networks:
       - bustracker
     ports:
-      - "3001:3000"
+      - "${STUDIO_PORT:-3001}:3000"
     depends_on:
       kong:
         condition: service_healthy
     environment:
       SUPABASE_URL: http://kong:8000
-      SUPABASE_PUBLIC_URL: http://localhost:8000
+      SUPABASE_PUBLIC_URL: http://localhost:${API_PORT:-8000}
       SUPABASE_ANON_KEY: ${ANON_KEY}
       SUPABASE_SERVICE_KEY: ${SERVICE_ROLE_KEY}
       STUDIO_PG_META_URL: http://meta:8080
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       DEFAULT_ORGANIZATION_NAME: BusTracker
       DEFAULT_PROJECT_NAME: bustracker
+      # Studio is a Next.js server: it binds to $HOSTNAME (the container id) unless
+      # told otherwise, and its own health check on 127.0.0.1 then fails.
+      HOSTNAME: "0.0.0.0"
+
+  # ─────────────────────────────────────────────
+  # postgres-meta — Studio reads tables through it (without it Studio lists nothing)
+  # ─────────────────────────────────────────────
+  meta:
+    image: supabase/postgres-meta:v0.83.2
+    restart: unless-stopped
+    networks:
+      - bustracker
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PG_META_PORT: 8080
+      PG_META_DB_HOST: db
+      PG_META_DB_PORT: 5432
+      PG_META_DB_NAME: postgres
+      PG_META_DB_USER: supabase_admin
+      PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD}

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 # ── Platform ──────────────────────────────────────────────────────────────────
 
@@ -198,6 +199,24 @@ def get_local_ips():
 
 # ── .env helpers ──────────────────────────────────────────────────────────────
 
+def port_free(port: int) -> bool:
+    """True if nothing on this computer is listening on the port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+def pick_port(name: str, default: int, taken=()) -> int:
+    """The default port, or the next free one if another app (Taximeter,
+    ElGatoMenu…) already uses it."""
+    port = default
+    while port in taken or not port_free(port):
+        port += 1
+    if port != default:
+        warn(f"Port {default} is in use by another app; {name} will use {bold(str(port))}.")
+    return port
+
+
 def _env_file():
     return HERE / ".env"
 
@@ -217,17 +236,19 @@ def _check_installed():
 
 def _print_urls(app_url=None):
     """Both links, every time: this computer, and the address phones on the network use."""
+    web_port = _read_env_value("WEB_PORT") or "3000"
+    studio_port = _read_env_value("STUDIO_PORT") or "3001"
     if not app_url or "127." in app_url:
         ips = get_local_ips()
-        app_url = f"http://{ips[0]}:3000" if ips else None
+        app_url = f"http://{ips[0]}:{web_port}" if ips else None
     print()
-    print("  On this computer:  " + bold(cyan("http://localhost:3000/dashboard")) + "   company dashboard")
+    print("  On this computer:  " + bold(cyan(f"http://localhost:{web_port}/dashboard")) + "   company dashboard")
     if app_url and "localhost" not in app_url:
         print("  On your network:   " + bold(cyan(app_url.rstrip("/") + "/dashboard")) + "   from another computer or tablet")
         print("                     " + cyan(app_url) + "   the server address the driver and parent apps use")
     else:
         print("  On your network:   " + yellow("not set") + f" — run {bold(_cmd() + ' hostname')}")
-    print("  Database admin:    " + cyan("http://localhost:3001") + dim("   keep private"))
+    print("  Database admin:    " + cyan(f"http://localhost:{studio_port}") + dim("   keep private"))
     print()
 
 def _read_env_value(key: str) -> str:
@@ -261,14 +282,22 @@ def _sql_num(val: str, default: str) -> str:
 
 # ── Commands ──────────────────────────────────────────────────────────────────
 
+def _local_api_url() -> str:
+    """The Supabase API as this computer reaches it (the CLI runs here, so
+    localhost always works, even if the network address has changed)."""
+    return f"http://localhost:{_read_env_value('API_PORT') or '8000'}"
+
+
 def _wait_for_supabase(max_wait=120):
     import urllib.request
-    app_url = _read_env_value("NEXT_PUBLIC_SUPABASE_URL") or "http://localhost:8000"
-    health_url = f"{app_url}/auth/v1/health"
+    health_url = f"{_local_api_url()}/auth/v1/health"
     info("Waiting for Supabase to be ready…")
+    # The gateway answers 401 without the public key, which looked like "not ready"
+    anon = _read_env_value("ANON_KEY")
+    req = urllib.request.Request(health_url, headers={"apikey": anon} if anon else {})
     for _ in range(max_wait // 3):
         try:
-            urllib.request.urlopen(health_url, timeout=2)
+            urllib.request.urlopen(req, timeout=2)
             ok("Supabase is ready.")
             return
         except Exception:
@@ -383,9 +412,8 @@ def cmd_add_admin():
     email    = ask_email()
     password = ask_password()
     service_key = _read_env_value("SERVICE_ROLE_KEY") or _read_env_value("SUPABASE_SERVICE_ROLE_KEY")
-    supa_url    = _read_env_value("NEXT_PUBLIC_SUPABASE_URL") or "http://localhost:8000"
     try:
-        data = _create_admin(email, password, service_key, supa_url)
+        data = _create_admin(email, password, service_key, _local_api_url())
         ok(f"Admin account created: {bold(email)}  (id: {data.get('id', '?')})")
     except Exception as e:
         err(f"Could not create admin account: {e}")
@@ -411,9 +439,15 @@ def cmd_install():
         sys.exit(1)
 
     step(2, "Server URL")
+    # Other apps on this computer may already use 3000/8000: take the next free ports.
+    web_port    = pick_port("the dashboard", 3000)
+    api_port    = pick_port("the Supabase API", 8000, taken=(web_port,))
+    studio_port = pick_port("Supabase Studio", 3001, taken=(web_port, api_port))
+    https_port  = pick_port("the HTTPS API", 8443, taken=(web_port, api_port, studio_port))
     print(f"  {dim('The address drivers and parents reach this server on.')}")
+    print(f"  {dim('Phones on mobile data need an address they can reach from outside (see docs/install.md).')}")
     ips = get_local_ips()
-    url_options = [f"http://{ip}:3000" for ip in ips] + ["http://localhost:3000", "Enter manually"]
+    url_options = [f"http://{ip}:{web_port}" for ip in ips] + [f"http://localhost:{web_port}", "Enter manually"]
     idx = pick("Select the server URL:", url_options)
     if url_options[idx] == "Enter manually":
         app_url = ask("Server URL").rstrip("/")
@@ -435,14 +469,12 @@ def cmd_install():
     # Optional: SMTP for guardian email verification.
     smtp = {}
     print()
-    step(5, "Parent email verification (SMTP) — optional")
-    print(f"  {dim('Guardian accounts are email-verified. Configure SMTP now, or skip and add later.')}")
-    if ask_yes("Configure SMTP now?", default=False):
-        smtp["SMTP_HOST"] = ask("SMTP host")
-        smtp["SMTP_PORT"] = ask("SMTP port", default="587")
-        smtp["SMTP_USER"] = ask("SMTP username")
-        smtp["SMTP_PASS"] = getpass.getpass("  SMTP password: ").strip()
-        smtp["SMTP_ADMIN_EMAIL"] = admin_email
+    step(5, "Email for parents (SMTP) — recommended")
+    print(f"  {dim('Parents confirm their email with a 6-digit code, and invites and new passwords')}")
+    print(f"  {dim('go out by email. Skip it and parents join with the invite code alone; add it')}")
+    print(f"  {dim('later with')} {bold(_cmd() + ' set-email')}{dim('.')}")
+    if ask_yes("Configure email now?", default=False):
+        smtp = _ask_smtp(admin_email)
 
     # Optional: push credentials (sender lands in v0.3 — paths are recorded now).
     push = {}
@@ -465,6 +497,10 @@ def cmd_install():
     anon_key, service_key = generate_supabase_keys(jwt_secret)
     ok("Secrets generated (Postgres password, JWT secret, Supabase keys).")
 
+    parsed = urlparse(app_url)
+    supa_url = f"{parsed.scheme or 'http'}://{parsed.hostname or 'localhost'}:{api_port}"
+    lan_ip = parsed.hostname if re.match(r"^\d+\.\d+\.\d+\.\d+$", parsed.hostname or "") else ""
+
     env_content = (
         env_example.read_text()
         .replace("change-me-strong-password", postgres_password)
@@ -475,7 +511,7 @@ def cmd_install():
         .replace("\nANON_KEY=",         f"\nANON_KEY={anon_key}")
         .replace("\nSERVICE_ROLE_KEY=", f"\nSERVICE_ROLE_KEY={service_key}")
         .replace("http://localhost:3000", app_url)
-        .replace("http://localhost:8000", app_url.replace(":3000", ":8000"))
+        .replace("http://localhost:8000", supa_url)
         # Fill the empty placeholders in-place (don't append duplicate keys).
         .replace("\nCOMPANY_NAME=\n", f"\nCOMPANY_NAME={company_name}\n")
         .replace("\nADMIN_EMAIL=\n", f"\nADMIN_EMAIL={admin_email}\n")
@@ -488,7 +524,16 @@ def cmd_install():
     for k, v in push.items():
         env_content = _set_env(env_content, k, v)
 
+    if not env_content.endswith("\n"):
+        env_content += "\n"
+    env_content += (
+        "\n# --- Ports on this computer (chosen at install; change here, then rebuild) ---\n"
+        f"WEB_PORT={web_port}\nAPI_PORT={api_port}\nSTUDIO_PORT={studio_port}\nAPI_HTTPS_PORT={https_port}\n"
+        "\n# --- This computer's network address, for the startup message ---\n"
+        f"HOST_LAN_IP={lan_ip}\n"
+    )
     env_file.write_text(env_content)
+    os.chmod(env_file, 0o600)   # secrets: readable by you only
     ok(".env saved.")
 
     kong_template = HERE / "docker" / "kong.yml.template"
@@ -521,8 +566,7 @@ def cmd_install():
     step(10, "Creating admin account…")
     admin_ok = True
     try:
-        supa_url = app_url.replace(":3000", ":8000") if ":3000" in app_url else "http://localhost:8000"
-        _create_admin(admin_email, admin_password, service_key, supa_url)
+        _create_admin(admin_email, admin_password, service_key, f"http://localhost:{api_port}")
         ok(f"Admin account created: {bold(admin_email)}")
     except Exception as e:
         admin_ok = False
@@ -632,11 +676,57 @@ def cmd_update():
     if kong_changed:
         run("docker compose restart kong")
     step(5, "Updating the database…")
+    _fill_env_defaults()
     _wait_for_supabase()
     _apply_migrations()
     print()
     ok(bold("BusTracker updated and restarted."))
     _print_urls(_read_env_value("NEXT_PUBLIC_APP_URL"))
+
+
+def _fill_env_defaults():
+    """Installs from before 0.2.0 lack HOST_LAN_IP, which the app uses to print the
+    'On your network' link at startup. Take it from the server address they chose."""
+    if _read_env_value("HOST_LAN_IP"):
+        return
+    host = urlparse(_read_env_value("NEXT_PUBLIC_APP_URL")).hostname or ""
+    if re.match(r"^\d+\.\d+\.\d+\.\d+$", host) and not host.startswith("127."):
+        env = _env_file()
+        text = env.read_text()
+        if not text.endswith("\n"):
+            text += "\n"
+        env.write_text(text + f"\n# --- Network address (added by ./bustracker update) ---\nHOST_LAN_IP={host}\n")
+        ok(f"Saved the network address ({host}) for the startup links.")
+        run("docker compose up -d bustracker")
+
+
+def _ask_smtp(default_from: str) -> dict:
+    print(f"  {dim('From your email provider (Gmail: smtp.gmail.com, port 587, an app password).')}")
+    smtp = {
+        "SMTP_HOST": ask("SMTP host"),
+        "SMTP_PORT": ask("SMTP port", default="587"),
+        "SMTP_USER": ask("SMTP username"),
+        "SMTP_PASS": getpass.getpass("  SMTP password: ").strip(),
+    }
+    smtp["SMTP_ADMIN_EMAIL"] = ask("Send from (email address)", default=smtp["SMTP_USER"] or default_from)
+    return smtp
+
+
+def cmd_set_email():
+    """Add or change the email (SMTP) settings after install."""
+    _check_installed()
+    print(f"\n{bold('BusTracker — Email for parents')}\n")
+    smtp = _ask_smtp(_read_env_value("ADMIN_EMAIL"))
+    env = _env_file()
+    text = env.read_text()
+    for k, v in smtp.items():
+        text = _set_env(text, k, v)
+    text = _set_env(text, "GOTRUE_AUTOCONFIRM", "false")
+    env.write_text(text)
+    os.chmod(env, 0o600)
+    ok("Email settings saved.")
+    run("docker compose up -d bustracker auth")
+    ok("From now on parents confirm their email with a code, and invites can be emailed.")
 
 
 def cmd_hostname():
@@ -646,9 +736,10 @@ def cmd_hostname():
         warn("No network addresses detected.")
         return
     print(bold("BusTracker is reachable at:"))
-    _print_urls(f"http://{ips[0]}:3000")
+    web_port = _read_env_value("WEB_PORT") or "3000"
+    _print_urls(f"http://{ips[0]}:{web_port}")
     for ip in ips[1:]:
-        print("  Also:              " + cyan(f"http://{ip}:3000"))
+        print("  Also:              " + cyan(f"http://{ip}:{web_port}"))
     print(dim("  If the network address above differs from NEXT_PUBLIC_APP_URL in .env, phones"))
     print(dim("  can't reach the server: set it (and NEXT_PUBLIC_SUPABASE_URL) and run update."))
     print()
@@ -729,16 +820,17 @@ def cmd_help():
   {green('seed')}         Insert/update the company row from .env values
   {green('storage-setup')} Configure the media storage bucket + policies (idempotent)
   {green('add-admin')}    Create a dashboard admin account (email + password)
+  {green('set-email')}    Add or change the email (SMTP) used for parent codes and invites
   {green('backup')}       Dump the database to backups/bustracker_db_<timestamp>.sql
   {green('restore')}      Restore a database backup: {dim('./bustracker restore backups/file.sql')}
   {green('hostname')}     List all URLs where BusTracker is reachable
   {green('keys')}         Show the generated secrets (truncated)
   {green('help')}         Show this message
 
-{bold('PORTS')}
-  3000  BusTracker dashboard
-  3001  Supabase Studio (admin DB UI — keep private)
-  8000  Supabase API (used by the apps)
+{bold('PORTS')}  (defaults; install takes the next free one, saved in .env)
+  3000  WEB_PORT     BusTracker dashboard, the parent page and the app API
+  3001  STUDIO_PORT  Supabase Studio (admin DB UI — keep private)
+  8000  API_PORT     Supabase API (dashboard sign-in)
 """)
 
 
@@ -755,6 +847,7 @@ COMMANDS = {
     "seed":      cmd_seed,
     "storage-setup": cmd_storage_setup,
     "add-admin": cmd_add_admin,
+    "set-email": cmd_set_email,
     "hostname":  cmd_hostname,
     "backup":    cmd_backup,
     "restore":   cmd_restore,

@@ -4,10 +4,13 @@
    then writes with the server's service key. Errors throw: the dashboard's error
    page shows them in plain words with a "Try again" button. */
 
+import QRCode from "qrcode";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUser } from "@/lib/auth";
+import { APP_URL, shortCode } from "@/lib/app/core";
+import { mailReady } from "@/lib/app/accounts";
 
 // ── form helpers ───────────────────────────────────────────────────────────
 
@@ -152,12 +155,17 @@ export async function addGuardian(fd: FormData) {
   const name = s(fd, "name");
   if (!studentId || !name) return;
   const relationship = s(fd, "relationship");
-  const { data: g, error } = await supa
-    .from("guardian")
-    .insert({ name, phone: s(fd, "phone"), email: s(fd, "email")?.toLowerCase() ?? null, relationship })
-    .select("id")
-    .single();
+  const email = s(fd, "email")?.toLowerCase() ?? null;
+  // The same parent under a second child: reuse them (one account, one app login).
+  const { data: same } = email
+    ? await supa.from("guardian").select("id").ilike("email", email).order("created_at").limit(1).maybeSingle()
+    : { data: null };
+  const { data: g, error } = same
+    ? { data: same, error: null }
+    : await supa.from("guardian").insert({ name, phone: s(fd, "phone"), email, relationship }).select("id").single();
   check(error, "add the guardian");
+  const { data: linked } = await supa.from("student_guardian").select("guardian_id").eq("student_id", studentId).eq("guardian_id", g!.id).maybeSingle();
+  if (linked) return;
   const { count } = await supa.from("student_guardian").select("*", { count: "exact", head: true }).eq("student_id", studentId);
   const { error: e2 } = await supa.from("student_guardian").insert({
     student_id: studentId,
@@ -342,4 +350,79 @@ export async function updateCompany(fd: FormData) {
     .eq("only_one", true);
   check(error, "save the settings");
   revalidatePath("/dashboard/settings");
+}
+
+// ── Phones: driver pairing, parent invites ─────────────────────────────────
+
+export interface CodeResult { code: string; expiresAt: string; qrDataUrl: string; link: string; server: string; company: string; emailed?: boolean; email?: string | null }
+
+async function companyName() {
+  const { data } = await createAdminClient().from("company").select("name").limit(1).maybeSingle();
+  return data?.name ?? "BusTracker";
+}
+
+/** A one-time code (15 min) that links a driver's phone, and its QR. */
+export async function makeDriverCode(driverId: string, busId: string | null): Promise<CodeResult> {
+  await requireUser();
+  const supa = createAdminClient();
+  const code = shortCode();
+  const { data, error } = await supa.from("pairing_code").insert({ code, driver_id: driverId, bus_id: busId || null }).select("expires_at").single();
+  check(error, "make the code");
+  const link = `${APP_URL}/conductor?code=${code}`;
+  return { code, expiresAt: data!.expires_at, link, server: APP_URL, company: await companyName(), qrDataUrl: await QRCode.toDataURL(link, { width: 320, margin: 1 }) };
+}
+
+/** Invite a parent (14 days): the link opens sign-up in a browser or the parent app. Emails it when the server can. */
+export async function inviteGuardian(guardianId: string, sendEmail: boolean): Promise<CodeResult> {
+  await requireUser();
+  const supa = createAdminClient();
+  const { data: g } = await supa.from("guardian").select("name, email").eq("id", guardianId).single();
+  if (!g?.email) throw new Error("Add an email address for this guardian first: their account is checked by email.");
+  await supa.from("guardian_invite").update({ expires_at: new Date().toISOString() }).eq("guardian_id", guardianId).is("used_at", null);
+  const code = shortCode();
+  const { data, error } = await supa.from("guardian_invite").insert({ guardian_id: guardianId, code }).select("expires_at").single();
+  check(error, "make the invite");
+  const link = `${APP_URL}/familia?code=${code}`;
+  const company = await companyName();
+  let emailed = false;
+  if (sendEmail && mailReady()) {
+    try {
+      const nodemailer = (await import("nodemailer")).default;
+      const port = Number(process.env.SMTP_PORT || 587);
+      const t = nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined });
+      await t.sendMail({
+        from: `"${process.env.SMTP_SENDER_NAME || company}" <${process.env.SMTP_ADMIN_EMAIL || process.env.SMTP_USER || "no-reply@bustracker.local"}>`,
+        to: g.email,
+        subject: `${company}: sigue el bus escolar de tus hijos`,
+        text: `Hola, ${g.name.split(" ")[0]}.\n\n${company} te invita a seguir el bus escolar: dónde está, cuándo llega a casa y avisos al subir y bajar.\n\nAbre este enlace para crear tu cuenta:\n${link}\n\nO en la app BusTracker Familia, escribe el código ${code}.\nLa invitación vale 14 días.`,
+      });
+      emailed = true;
+    } catch {
+      emailed = false;
+    }
+  }
+  revalidatePath("/dashboard/students", "layout");
+  return { code, expiresAt: data!.expires_at, link, server: APP_URL, company, emailed, email: g.email, qrDataUrl: await QRCode.toDataURL(link, { width: 320, margin: 1 }) };
+}
+
+/** Sign a phone out for good (lost phone, driver left). */
+export async function revokeDevice(fd: FormData) {
+  await requireUser();
+  const id = s(fd, "id");
+  if (!id) return;
+  const { error } = await createAdminClient().from("device").update({ revoked: true }).eq("id", id);
+  check(error, "sign the phone out");
+  revalidatePath("/dashboard/fleet");
+  revalidatePath("/dashboard/students", "layout");
+}
+
+/** Take a parent's app access away: every phone signed out, pending invites cancelled. */
+export async function revokeGuardianAccess(fd: FormData) {
+  await requireUser();
+  const id = s(fd, "guardian_id"), studentId = s(fd, "student_id");
+  if (!id) return;
+  const supa = createAdminClient();
+  await supa.from("device").update({ revoked: true }).eq("guardian_id", id);
+  await supa.from("guardian_invite").update({ expires_at: new Date().toISOString() }).eq("guardian_id", id).is("used_at", null);
+  if (studentId) revalidatePath(`/dashboard/students/${studentId}`);
 }

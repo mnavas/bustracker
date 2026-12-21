@@ -26,9 +26,9 @@ public IP / port-forwarding.
 
 ### Reachability
 
-- Drivers pair their phones to your server by scanning a **QR code** that contains your server URL,
-  so that URL must work from a phone on mobile data — not just your office WiFi.
-- Parents sign in to their accounts in the parent app, which also needs to reach your server.
+- Drivers link their phones to your server by scanning a **QR code** that contains your server
+  URL, so that URL must work from a phone on mobile data — not just your office WiFi.
+- Parents use the parent app or their phone's browser, which also need to reach your server.
 - A domain name (e.g. `bus.micolegio.com`) with HTTPS is strongly recommended for production.
 - For a first test you can run everything on your laptop and reach it at `http://localhost:3000`.
 
@@ -77,14 +77,19 @@ Shown in the dashboard and the apps. You can change it later in Settings.
 Your login for the BusTracker dashboard. Use a real email you own; the password must be at least 6
 characters and is entered twice to confirm.
 
-**Question 4 — Email verification (SMTP) — optional**
-Parent accounts are email-verified. You can configure SMTP now or skip and add it later (see
-[admin.md](admin.md)). You can skip this for a first test.
+**Question 4 — Email for parents (SMTP) — recommended**
+With email, parents confirm their address with a 6-digit code, invitations can be emailed, and
+parents can reset a forgotten password. Gmail works (smtp.gmail.com, port 587, an app password).
+Skip it for a first test; parents then join with the invitation alone. Add it later with
+`./bustracker set-email`.
 
 **Question 5 — Push notifications — optional**
-Alerts to parents when their app is closed use FCM (Android) and APNs (iOS). You can record the
-credentials now or add them later. Skip this for a first test — the live map and in-app updates work
-without push.
+Alerts with the parent's app closed will use FCM (Android) and APNs (iOS). The wizard can record
+the credential paths now; skip it. Alerts already reach parents while the app or browser page is
+open.
+
+The wizard picks free ports: if 3000 (or 8000, 3001, 8443) is taken by another program, it uses
+the next free one and the links it prints say which.
 
 After answering, the wizard:
 - Installs Docker if needed (first time only),
@@ -183,8 +188,8 @@ See [routes-students-guardians.md](routes-students-guardians.md).
 3. **Today**, on each weekday tab, shows the runs you expect with the right bus and driver.
 4. From another computer or a phone on your network, open the "On your network" link.
 
-The driver app (live bus positions, automatic pick-ups) and the parent app arrive in v0.2 and v0.3;
-until then the **Live map** shows buses only once a driver app reports in.
+5. Link one driver's phone and invite yourself as a parent of a test child; start a run and walk
+   it ([phones.md](phones.md)).
 
 ---
 
@@ -199,8 +204,9 @@ power loss. Wait a couple of minutes after the machine starts, then check the Da
 
 - Running the day-to-day → [daily-use.md](daily-use.md)
 - Schools, buses, students, guardians, routes, contracts, pairing → [routes-students-guardians.md](routes-students-guardians.md)
+- Drivers' phones and parents → [phones.md](phones.md)
 - Backups, updates, SMTP, push, troubleshooting, CLI → [admin.md](admin.md)
 
-> **What works in v0.1.0:** the dashboard for schools, buses, drivers, monitors, students with home
-> pins, guardians, routes with pick-up order and days, the Today schedule, the live map, and settings.
-> Pairing phones, the driver app, the parent app and alerts come in v0.2 and v0.3.
+> **What works in v0.2.0:** the dashboard; linking drivers' phones; runs with automatic pick-ups
+> and drop-offs; parent invitations, accounts, the live bus, alerts while the app or page is open,
+> absences and history. Push notifications (app closed) and reports come later.

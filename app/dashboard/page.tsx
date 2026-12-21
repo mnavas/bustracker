@@ -56,6 +56,8 @@ export default async function OverviewPage() {
   }
   today.sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
 
+  // Rendered per request on the server, so reading the clock here is fine.
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const live = (positions.data ?? []).filter((p: { updated_at: string }) => now - new Date(p.updated_at).getTime() < staleMs);
   const onRun = live.filter((p: { on_run: boolean }) => p.on_run);

@@ -1,0 +1,17 @@
+# Keep the build context small and secret-free. node_modules must come from
+# `npm ci` inside the image (Alpine/musl builds of Tailwind's native parts),
+# never from this computer.
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+backups
+index.html
+docs
+__pycache__
+*.tsbuildinfo
+docker/kong.yml
+secrets
+AGENTS.md

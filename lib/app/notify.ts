@@ -1,0 +1,60 @@
+/* Parent alerts. Every alert is a `notification` row (channel "inapp"): the parent
+   app and the /familia page read them as their feed and show new ones as they
+   arrive. Push to closed phones (FCM/APNs) can later send the same rows. */
+
+import { company, db, firstName, localNow, type Company } from "@/lib/app/core";
+
+export type AlertKind =
+  | "bus_approaching" | "child_boarded" | "child_dropped" | "run_started"
+  | "child_missed" | "run_delayed" | "incident" | "run_cancelled" | "absence_ack" | "admin_broadcast";
+
+const OPTIONAL: Partial<Record<AlertKind, keyof Company>> = {
+  bus_approaching: "notify_on_approach",
+  child_boarded: "notify_on_board",
+  child_dropped: "notify_on_drop",
+  run_started: "notify_on_run_start",
+};
+/** Not worth waking anyone during quiet hours. */
+const QUIET_SKIPS: AlertKind[] = ["bus_approaching", "run_started"];
+
+function inQuietHours(c: Company) {
+  if (!c.quiet_hours_start || !c.quiet_hours_end) return false;
+  const now = localNow(c.timezone).hm;
+  const s = c.quiet_hours_start.slice(0, 5), e = c.quiet_hours_end.slice(0, 5);
+  return s <= e ? now >= s && now < e : now >= s || now < e;
+}
+
+/**
+ * Tell the guardians of these students. `text(childName)` gives the title and body;
+ * the child's first name is filled in per student.
+ */
+export async function alert(
+  kind: AlertKind,
+  opts: { runId?: string | null; studentIds: string[]; text: (child: string) => { title: string; body: string }; only?: string[]; payload?: object },
+) {
+  if (opts.studentIds.length === 0) return 0;
+  const c = await company();
+  const flag = OPTIONAL[kind];
+  if (flag && !c[flag]) return 0;
+  if (QUIET_SKIPS.includes(kind) && inQuietHours(c)) return 0;
+
+  const supa = db();
+  const [{ data: links }, { data: kids }] = await Promise.all([
+    supa.from("student_guardian").select("student_id, guardian_id, notify, guardian:guardian_id(status)").in("student_id", opts.studentIds),
+    supa.from("student").select("id, name").in("id", opts.studentIds),
+  ]);
+  const nameOf = new Map((kids ?? []).map((k) => [k.id, firstName(k.name)]));
+  const rows = (links ?? [])
+    .filter((l) => (l.notify || kind === "absence_ack") && (l.guardian as unknown as { status: string } | null)?.status === "active")
+    .filter((l) => !opts.only || opts.only.includes(l.guardian_id))
+    .map((l) => {
+      const t = opts.text(nameOf.get(l.student_id) ?? "Tu hijo/a");
+      return {
+        guardian_id: l.guardian_id, student_id: l.student_id, run_id: opts.runId ?? null, kind,
+        channel: "inapp", status: "sent", sent_at: new Date().toISOString(),
+        title: t.title, body: t.body, payload: opts.payload ?? null,
+      };
+    });
+  if (rows.length) await supa.from("notification").insert(rows);
+  return rows.length;
+}
