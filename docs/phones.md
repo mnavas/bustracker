@@ -47,18 +47,25 @@ was last seen) and a **Sign out** button.
 ## What the driver does on a run
 
 - **Empezar recorrido.** The run starts, and from then on, and only then, the phone shares the
-  bus's location.
+  bus's location: also with the screen off or the driver in Maps (a "Recorrido en curso"
+  notification shows it). It stops when the run ends.
 - **Going to school:** the app shows the next house, the child's care notes, and a **Navegar**
   button that opens the phone's maps. When the bus stops at a house for about 15 seconds, the
-  child is marked **on the bus** by itself. **Opciones** covers the rest: *Subió* (got on),
+  child is marked **on the bus** by itself. At the door the app also shows a big **Subió al
+  bus** button, for when the GPS is slower than the child. **Opciones** covers the rest: *Subió* (got on),
   *No salió* (didn't come out), *Saltar esta parada* (skip this stop), and **Deshacer** (undo)
   for a few seconds after any of them.
 - **Going home:** first a checklist, **¿Quién subió?**, to confirm who got on at school. Children
   who didn't get on count as no-shows, and their families are told. After that, drop-offs at each
   house are marked by themselves.
 - **Avisar** sends the office and the families on the bus a short notice: traffic, a closed road,
-  a breakdown, a child feeling unwell.
-- **Terminar** ends the run. If any child is still unmarked, the app asks first.
+  a breakdown, a child feeling unwell. For an accident or a child unwell it shows **Llamar al
+  911** first, and it always offers **Llamar a la oficina** (the phone in Settings → Contact).
+- **Terminar** ends the run, after a check: **walk to the last seat and look under the seats**,
+  then *Revisé: no queda ningún niño*. Going home, if a child is still marked *on the bus*, the
+  app names them in red. Ending anyway is never silent: the family gets *Confirma que … llegó a
+  casa* with your phone number, and **Today** shows an incident naming the children. Call them.
+- **Going to school**, ending the run at the school tells each family *llegó al colegio*.
 - **No signal?** The app keeps every position and every tap, and sends them when the signal
   comes back. The bar at the top shows how many are waiting.
 

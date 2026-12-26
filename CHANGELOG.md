@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1 — 2026-12-25 · Nobody left unaccounted for
+
+Safety fixes for the end of a run. Update with `./bustracker update`.
+
+- **Going home, a child never marked off the bus is never shown as fine.** If a run ended
+  with a child still *on the bus*, the parent saw **Llegó al colegio** (wrong leg) or
+  *Subió · rumbo a casa*. Now it says **Entrega sin confirmar · llama a la oficina**, in red,
+  in the app, on `/familia` and in the history.
+- **Ending such a run tells people:** the family gets *Confirma que Bruno llegó a casa* with
+  the office's phone number, and **Today** shows an incident naming the children, so the
+  office can call.
+- **Going to school, families hear "llegó al colegio"** when the driver ends the run at the
+  school. Before, the last alert of the morning was *subió al bus*.
+- `/familia`: when something is wrong, a red **Llamar a la oficina** button on the child's card.
+- Phone API: history items carry `run_status`.
+
 ## 0.2.0 — 2026-12-20 · The phones
 
 ### New

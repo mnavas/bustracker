@@ -778,6 +778,7 @@ details.bt-days > summary::-webkit-details-marker { display: none; }
 .fm-btn:active { transform: scale(.98); } .fm-btn:disabled { opacity: .55; cursor: default; }
 .fm-btn.ghost { background: #fff; color: var(--foreground); border: 1.5px solid var(--border); box-shadow: none; font-weight: 650; }
 .fm-btn.danger { background: var(--stop-soft); color: #9b2c2c; box-shadow: none; }
+.fm-btn.urgent { background: #b42318; color: #fff; text-decoration: none; box-shadow: none; }
 .fm-link { background: none; border: 0; color: var(--busy); font: 650 15px var(--font-body); cursor: pointer; padding: 10px; justify-self: center; }
 .fm-small { font-size: 13px; color: var(--muted); margin: 0; display: flex; gap: 6px; align-items: center; justify-content: center; text-align: center; line-height: 1.45; }
 .fm-p { font-size: 15px; line-height: 1.5; margin: 0; }

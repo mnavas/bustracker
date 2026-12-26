@@ -206,10 +206,47 @@ export async function stopAction(runId: string, leg: Leg, studentId: string, act
   return true;
 }
 
-export async function endRun(runId: string, busId: string | null) {
+/**
+ * End a run, and close the loop with every family whose child is still marked "on the bus":
+ *  - going to school: the bus is at the school, so "llegó al colegio";
+ *  - going home: nobody confirmed the drop-off. That is never left silent: the family is
+ *    told to check (with the office's number) and the office gets an incident on Today.
+ */
+export async function endRun(
+  run: { id: string; bus_id: string | null; route_id: string; leg: string },
+  driverId: string, c: Company,
+) {
   const supa = db();
-  await supa.from("run").update({ status: "completed", ended_at: new Date().toISOString() }).eq("id", runId);
-  if (busId) await supa.from("bus_position").update({ on_run: false }).eq("bus_id", busId).eq("run_id", runId);
+  const at = new Date().toISOString();
+  await supa.from("run").update({ status: "completed", ended_at: at }).eq("id", run.id);
+  if (run.bus_id) await supa.from("bus_position").update({ on_run: false }).eq("bus_id", run.bus_id).eq("run_id", run.id);
+
+  const { data: stops } = await supa.from("run_stop").select("student_id, status, student:student_id(name)").eq("run_id", run.id).eq("status", "onboard");
+  const onboard = (stops ?? []).map((s) => s.student_id);
+  if (!onboard.length) return { unconfirmed: [] as string[] };
+  const { data: route } = await supa.from("route").select("name, school:school_id(name)").eq("id", run.route_id).single();
+  const schoolName = (route?.school as unknown as { name: string } | null)?.name ?? "el colegio";
+  const routeName = route?.name ?? "";
+
+  if (run.leg === "to_school") {
+    await alert("child_dropped", {
+      runId: run.id, studentIds: onboard,
+      text: (n) => ({ title: `${n} llegó al colegio`, body: `El bus llegó a ${schoolName} a las ${hhmm(at, c.timezone)} (${routeName}).` }),
+    });
+    return { unconfirmed: [] as string[] };
+  }
+
+  const names = (stops ?? []).map((s) => (s.student as unknown as { name: string } | null)?.name ?? "").filter(Boolean);
+  const call = c.contact ? ` Si no llegó, llama a ${c.name}: ${c.contact}.` : ` Si no llegó, llama a ${c.name}.`;
+  await alert("incident", {
+    runId: run.id, studentIds: onboard,
+    text: (n) => ({ title: `Confirma que ${n} llegó a casa`, body: `El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar que ${n} bajó del bus.${call}` }),
+  });
+  await supa.from("incident").insert({
+    run_id: run.id, driver_id: driverId, kind: "other",
+    note: `Recorrido terminado sin confirmar la entrega de: ${names.join(", ")}. Llama a las familias.`,
+  });
+  return { unconfirmed: names };
 }
 
 // ── The engine ─────────────────────────────────────────────────────────────

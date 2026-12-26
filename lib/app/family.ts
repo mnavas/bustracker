@@ -104,13 +104,16 @@ function statusLine(legs: DayLeg[], isToday: boolean): { kind: string; label: st
   }
   if (legs.every((l) => l.absent)) return { kind: "absent", label: "Hoy no va en el bus" };
   const done = [...legs].reverse().find((l) => l.run_status === "completed" && l.stop_status);
+  // Going home, the run ended and nobody marked the drop-off: never say anything reassuring.
+  const unconfirmed = legs.find((l) => l.leg === "from_school" && l.run_status === "completed" && (l.stop_status === "onboard" || l.stop_status === "approaching"));
+  if (unconfirmed) return { kind: "missed", label: "Entrega sin confirmar · llama a la oficina" };
   const next = isToday ? legs.find((l) => !l.run_status && !l.absent) : legs.find((l) => !l.absent);
   if (next) {
     if (done?.leg === "to_school" && done.stop_status === "onboard") return { kind: "school", label: `En el colegio · regreso ${next.time ?? ""}`.trim() };
     return { kind: "later", label: `${next.leg_label}${next.time ? ` · ${next.time}` : ""}` };
   }
   if (done?.stop_status === "dropped") return { kind: "home", label: "Llegó a casa" };
-  if (done?.stop_status === "onboard") return { kind: "school", label: "Llegó al colegio" };
+  if (done?.leg === "to_school" && done.stop_status === "onboard") return { kind: "school", label: "Llegó al colegio" };
   if (done?.stop_status === "no_show") return { kind: "missed", label: "No viajó hoy" };
   return { kind: "none", label: "Sin viajes pendientes hoy" };
 }
@@ -165,7 +168,7 @@ export async function history(studentId: string) {
   return (data ?? [])
     .map((s) => {
       const run = s.run as unknown as { service_date: string; leg: string; status: string; route: { name: string } } | null;
-      return run && { date: run.service_date, leg: run.leg, leg_label: LEG[run.leg as "to_school"], route: run.route?.name ?? "", status: s.status, boarded_at: s.boarded_at, dropped_at: s.dropped_at, by: s.marked_by };
+      return run && { date: run.service_date, leg: run.leg, leg_label: LEG[run.leg as "to_school"], route: run.route?.name ?? "", status: s.status, run_status: run.status, boarded_at: s.boarded_at, dropped_at: s.dropped_at, by: s.marked_by };
     })
     .filter((x): x is NonNullable<typeof x> => !!x && x.date >= since)
     .sort((a, b) => (b.date + b.leg).localeCompare(a.date + a.leg))

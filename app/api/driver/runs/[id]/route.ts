@@ -83,7 +83,7 @@ export async function POST(req: Request, ctx: Ctx) {
       return ok({ run: await runDetail(run.id) });
     }
     case "end": {
-      if (live) await endRun(run.id, run.bus_id);
+      if (live) await endRun(run, l.dev.driver_id, c);
       return ok({ run: await runDetail(run.id) });
     }
   }

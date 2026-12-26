@@ -72,7 +72,7 @@ Every answer is `{ run }`, updated, so the phone just redraws.
 | `board` | `present: [student_id]` | Going home: those children are on the bus; the rest are no-shows. Run becomes `active`. |
 | `stop` | `student_id, do: "done" \| "no_show" \| "skip" \| "undo"` | The driver marks a stop by hand. |
 | `incident` | `kind, note?, lat?, lng?` | Kinds: `breakdown`, `accident`, `traffic_delay`, `road_closure`, `medical`, `other`. The office and the families on the bus are told. |
-| `end` | | Ends the run; the bus stops sharing its position. |
+| `end` | | Ends the run; the bus stops sharing its position. Children still marked *on the bus*: going to school, their families get *llegó al colegio*; going home, nothing confirmed the drop-off, so their families get *Confirma que … llegó a casa* (with the office's phone) and the office an incident on Today. |
 
 **Near and arrived.** The bus is *near* a child's home when it is within the company's
 approach distance or ETA (Settings → Near home; default 800 m or 5 minutes), for the next
@@ -109,7 +109,7 @@ up can be sent a new invitation.
 | `GET /api/family/home` | `{ company, parent: { name, phone, email }, today, last_alert_at, children: [...] }`. Each child: `id, name, photo_url, school, notify`, `legs` (today's rides: route, leg, time, run status, the child's stop status, times, `absent`), `status: { kind, label }` (one line for the card), `absences` today, `watch_runs`. |
 | `GET /api/family/live?student_id=` | `{ stale_after_s, runs: [...] }`, only runs going now: plate, driver's name, `bus: { lat, lng, updated_at, fresh }`, `riding`, the child's `stop` (status, times, home position), `eta_min` and `distance_m` (while waiting and the position is fresh), the school's position |
 | `GET /api/family/alerts[?after=]` | `{ alerts: [{ id, kind, title, body, student_id, run_id, created_at }] }`, newest first, last 50 |
-| `GET /api/family/history?student_id=` | `{ history: [...] }` for the last 31 days and `plan` (the weekly rides) |
+| `GET /api/family/history?student_id=` | `{ history: [...] }` for the last 31 days (each with `run_status`, since 0.2.1) and `plan` (the weekly rides) |
 | `GET /api/family/absences?student_id=` | `{ absences }` from today on |
 
 | `POST` | Body | Answer |

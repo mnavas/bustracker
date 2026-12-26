@@ -376,7 +376,7 @@ function HistorySheet({ child, token, onClose }: { child: Child; token: string; 
             {d.history.map((h: any, i: number) => (
               <div key={i} className="fm-line">
                 <span><strong>{new Date(`${h.date}T12:00:00Z`).toLocaleDateString("es-EC", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</strong> · {h.leg_label}</span>
-                <span className={`fm-tag ${h.status}`}>{h.status === "onboard" && h.leg === "to_school" ? `Subió ${hm(h.boarded_at)}` : h.status === "dropped" ? `Llegó ${hm(h.dropped_at)}` : STOP_WORD[h.status] ?? h.status}</span>
+                <span className={`fm-tag ${h.status === "onboard" && h.leg === "from_school" && h.run_status === "completed" ? "no_show" : h.status}`}>{h.status === "onboard" && h.leg === "to_school" ? `Subió ${hm(h.boarded_at)}` : h.status === "onboard" ? (h.run_status === "completed" ? "Entrega sin confirmar" : `Subió ${hm(h.boarded_at)}`) : h.status === "dropped" ? `Llegó ${hm(h.dropped_at)}` : STOP_WORD[h.status] ?? h.status}</span>
               </div>
             ))}
           </div>
@@ -414,7 +414,9 @@ function ProfileSheet({ home, token, onClose, onSaved, onLogout }: { home: Home;
 
 // ── Home ───────────────────────────────────────────────────────────────────
 
-function ChildCard({ c, onLive, onAbsence, onHistory, idx }: { c: Child; idx: number; onLive: () => void; onAbsence: () => void; onHistory: () => void }) {
+function ChildCard({ c, onLive, onAbsence, onHistory, idx, company }: { c: Child; idx: number; onLive: () => void; onAbsence: () => void; onHistory: () => void; company: Home["company"] }) {
+  // Something is wrong (didn't board, drop-off not confirmed): calling comes first.
+  const tel = c.status.kind === "missed" ? company.contact?.replace(/[^\d+]/g, "") : null;
   const live = c.legs.some((l) => l.run_status === "active" || l.run_status === "boarding") || c.watch_runs.length > 0;
   return (
     <article className="fm-card fm-in" style={{ animationDelay: `${idx * 60}ms` }}>
@@ -436,14 +438,15 @@ function ChildCard({ c, onLive, onAbsence, onHistory, idx }: { c: Child; idx: nu
             <li key={i} className={l.absent ? "off" : ""}>
               <span className="fm-time">{l.time ?? "—"}</span>
               <span className="fm-leg">{l.leg_label}<small>{l.route}</small></span>
-              <span className={`fm-tag ${l.stop_status ?? (l.run_status ?? "")}`}>
-                {l.absent ? "No viaja" : l.stop_status === "onboard" && l.leg === "to_school" && l.run_status === "completed" ? "Llegó" : l.stop_status ? STOP_WORD[l.stop_status] : l.run_status === "completed" ? "Terminó" : l.run_status ? "En ruta" : "Pendiente"}
+              <span className={`fm-tag ${l.leg === "from_school" && l.stop_status === "onboard" && l.run_status === "completed" ? "no_show" : l.stop_status ?? (l.run_status ?? "")}`}>
+                {l.absent ? "No viaja" : l.stop_status === "onboard" && l.leg === "to_school" && l.run_status === "completed" ? "Llegó" : l.stop_status === "onboard" && l.run_status === "completed" ? "Sin confirmar" : l.stop_status ? STOP_WORD[l.stop_status] : l.run_status === "completed" ? "Terminó" : l.run_status ? "En ruta" : "Pendiente"}
               </span>
             </li>
           ))}
         </ol>
       )}
       <div className="fm-actions">
+        {tel && <a className="fm-btn urgent" href={`tel:${tel}`}><Icon name="phone" size={17} /> Llamar a la oficina · {company.contact}</a>}
         <button className={`fm-btn${live ? "" : " ghost"}`} onClick={onLive}><Icon name="map" size={17} /> {live ? "Ver el bus en vivo" : "Ver el bus"}</button>
         <div className="fm-actions-row">
           <button className="fm-btn ghost" onClick={onAbsence}><Icon name="calendar" size={16} /> No viaja</button>
@@ -529,7 +532,7 @@ function App({ token, onLogout }: { token: string; onLogout: () => void }) {
           <div className="fm-empty"><div className="fm-tile"><Icon name="student" size={26} /></div><strong>Aún no hay niños en tu cuenta</strong><span>Pide a {home.company.name} que te asigne a tus hijos{home.company.contact ? ` (${home.company.contact})` : ""}.</span></div>
         )}
         {home.children.map((c, i) => (
-          <ChildCard key={c.id} c={c} idx={i}
+          <ChildCard key={c.id} c={c} idx={i} company={home.company}
             onLive={() => setView({ kind: "live", child: c })}
             onAbsence={() => setView({ kind: "absence", child: c })}
             onHistory={() => setView({ kind: "history", child: c })} />
