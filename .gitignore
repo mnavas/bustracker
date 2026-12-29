@@ -60,3 +60,6 @@ next-env.d.ts
 /docs/device-pairing.md
 /docs/roadmap.md
 /docs/v*/
+
+# private Python for computers without one
+.tools/
