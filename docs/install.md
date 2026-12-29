@@ -62,6 +62,8 @@ GitHub and extract it to a folder named `bustracker`.
 **Windows:** double-click `install.bat` in the folder. If Windows says it protected your PC, click
 **More info**, then **Run anyway**. (Or type `bustracker install` in Command Prompt.)
 
+**After that, on Windows:** open the folder, click its address bar, type `cmd` and press Enter. In the window that opens, type `bustracker start` (it prints the address to open), `bustracker stop` or `bustracker update`. After restarting the computer, just open Docker Desktop: the server comes back by itself, unless you had stopped it.
+
 The wizard asks a few questions, then does everything automatically:
 
 **Question 1 — Server URL**

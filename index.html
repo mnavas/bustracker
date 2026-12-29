@@ -220,6 +220,7 @@ cd bustracker
       </ol></div>
     </div>
     <p class="os-note">Así lo pruebas en una computadora de la oficina, con los teléfonos en la misma red WiFi. En las rutas, los teléfonos usan datos móviles y el servidor necesita una dirección en internet: lo explica la <a href='https://github.com/mnavas/bustracker/blob/main/docs/install.md'>guía de instalación (en inglés)</a>.</p>
+    <p class="os-note"><b>Después, en Windows:</b> abre la carpeta, haz clic en su barra de direcciones, escribe <code>cmd</code> y pulsa Intro. En la ventana que se abre, escribe <code>bustracker start</code> para iniciar (te muestra la dirección que debes abrir), <code>bustracker stop</code> para detener o <code>bustracker update</code> para actualizar. Si reinicias la computadora, basta con abrir Docker Desktop: el servidor vuelve solo, salvo que lo hayas detenido.</p>
     <script>document.querySelectorAll('.os-cmd button').forEach(b=>b.addEventListener('click',()=>navigator.clipboard.writeText(b.previousElementSibling.textContent).then(()=>{const t=b.textContent;b.textContent=b.dataset.copied;setTimeout(()=>b.textContent=t,1600)})))</script>
     </div>
   </section>
