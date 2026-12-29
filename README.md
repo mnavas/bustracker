@@ -47,16 +47,31 @@ The children, families and routes in the pictures are invented.
 
 ## Install
 
-On a computer or server with Docker:
+**Windows 10 or 11**
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
+2. [Download the ZIP](https://github.com/mnavas/bustracker/archive/refs/heads/main.zip), right-click it, choose **Extract All**, and put the folder where it can stay.
+3. Double-click **install.bat** and answer its questions. If Windows says it protected your PC, click **More info**, then **Run anyway**.
+
+**Mac**
+
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once. Then in Terminal:
 
 ```bash
-git clone https://github.com/mnavas/bustracker
+curl -fsSL https://github.com/mnavas/bustracker/archive/main.tar.gz | tar xz && cd bustracker-main && ./bustracker install
+```
+
+**Linux**
+
+```bash
+git clone https://github.com/mnavas/bustracker.git
 cd bustracker
 ./bustracker install
 ```
 
-It asks for the address, the company's name and your login, and prints the links to open. On Windows:
-`bustracker install`. Phones on mobile data need an address on the internet:
+Python and Git are optional: without them the installer downloads what it needs.
+
+It asks for the address, the company's name and your login, and prints the links to open. Phones on mobile data need an address on the internet:
 [docs/install.md](docs/install.md).
 
 ## What it needs, and what it isn't

@@ -59,10 +59,8 @@ GitHub and extract it to a folder named `bustracker`.
 ./bustracker install
 ```
 
-**Windows:**
-```
-bustracker install
-```
+**Windows:** double-click `install.bat` in the folder. If Windows says it protected your PC, click
+**More info**, then **Run anyway**. (Or type `bustracker install` in Command Prompt.)
 
 The wizard asks a few questions, then does everything automatically:
 
