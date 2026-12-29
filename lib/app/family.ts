@@ -2,7 +2,7 @@
    and — only while one of those routes is running — that bus. Never another
    child, another home, or the rest of the fleet (docs/privacy-and-safety.md). */
 
-import { company, coords, db, dowOf, firstName, localNow, metres, type Company } from "@/lib/app/core";
+import { company, coords, db, dowOf, firstName, localNow, metres, noService, type Company } from "@/lib/app/core";
 
 export interface Child { id: string; name: string; photo_url: string | null; school: string | null; notify: boolean }
 
@@ -40,6 +40,8 @@ export interface DayLeg {
   route_id: string; route: string; leg: "to_school" | "from_school"; leg_label: string; academy: boolean;
   time: string | null; run_id: string | null; run_status: string | null; stop_status: string | null;
   boarded_at: string | null; dropped_at: string | null; absent: boolean;
+  /** A person said so, not only the GPS. */
+  confirmed: boolean;
 }
 
 /** A child's day: each leg they ride today, where it stands, and one status line. */
@@ -50,18 +52,22 @@ export async function childDay(studentId: string, c: Company, date?: string) {
   const supa = db();
   const mems = await memberships(studentId);
   const routeIds = [...new Set(mems.map((m) => m.route_id))];
-  const [{ data: scheds }, { data: runs }, { data: abs }] = await Promise.all([
+  const [{ data: scheds }, { data: runs }, { data: abs }, off] = await Promise.all([
     routeIds.length ? supa.from("route_schedule").select("route_id, days_of_week, am_departure_time, pm_departure_time, active").in("route_id", routeIds).eq("active", true) : Promise.resolve({ data: [] as never[] }),
     routeIds.length ? supa.from("run").select("id, route_id, leg, status, started_at, ended_at").in("route_id", routeIds).eq("service_date", day) : Promise.resolve({ data: [] as never[] }),
     supa.from("absence").select("id, shift, reason, note").eq("student_id", studentId).eq("service_date", day),
+    noService(day),
   ]);
   const runIds = (runs ?? []).map((r) => r.id);
   const { data: rs } = runIds.length
-    ? await supa.from("run_stop").select("run_id, status, boarded_at, dropped_at").eq("student_id", studentId).in("run_id", runIds)
-    : { data: [] as { run_id: string; status: string; boarded_at: string | null; dropped_at: string | null }[] };
+    ? await supa.from("run_stop").select("run_id, status, boarded_at, dropped_at, marked_by").eq("student_id", studentId).in("run_id", runIds)
+    : { data: [] as { run_id: string; status: string; boarded_at: string | null; dropped_at: string | null; marked_by: string | null }[] };
 
-  const legs: DayLeg[] = mems
-    .filter((m) => (m.days_of_week ?? []).includes(dow))
+  const today = mems.filter((m) => (m.days_of_week ?? []).includes(dow));
+  // A holiday, unless the bus went out anyway
+  const holiday = today.map((m) => off(m.route.school_id)).find(Boolean) ?? null;
+  const legs: DayLeg[] = today
+    .filter((m) => !off(m.route.school_id) || (runs ?? []).some((r) => r.route_id === m.route_id && r.leg === m.leg))
     .filter((m) => (scheds ?? []).some((s) => s.route_id === m.route_id && (s.days_of_week ?? []).includes(dow)))
     .map((m) => {
       const sched = (scheds ?? []).find((s) => s.route_id === m.route_id)!;
@@ -74,6 +80,7 @@ export async function childDay(studentId: string, c: Company, date?: string) {
         run_id: run?.id ?? null, run_status: run?.status ?? null,
         stop_status: stop?.status ?? (absent ? "absent" : null),
         boarded_at: stop?.boarded_at ?? null, dropped_at: stop?.dropped_at ?? null, absent,
+        confirmed: !!stop?.marked_by && stop.marked_by !== "gps",
       };
     })
     .sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
@@ -81,7 +88,7 @@ export async function childDay(studentId: string, c: Company, date?: string) {
   // Routes running now that the child is on but doesn't ride today: the parent may watch the bus.
   const watchable = (runs ?? []).filter((r) => ["boarding", "active"].includes(r.status) && !legs.some((l) => l.run_id === r.id)).map((r) => r.id);
 
-  return { date: day, legs, absences: abs ?? [], status: statusLine(legs, day === now.date), watch_runs: watchable };
+  return { date: day, legs, absences: abs ?? [], status: legs.length === 0 && holiday ? { kind: "none", label: `Hoy no hay bus: ${holiday}` } : statusLine(legs, day === now.date), watch_runs: watchable };
 }
 
 
@@ -94,19 +101,24 @@ function statusLine(legs: DayLeg[], isToday: boolean): { kind: string; label: st
     if (live.leg === "to_school") {
       if (s === "approaching") return { kind: "near", label: "El bus está cerca de casa" };
       if (s === "pending") return { kind: "coming", label: "El bus va en camino" };
-      if (s === "onboard") return { kind: "onboard", label: "En el bus, rumbo al colegio" };
+      if (s === "onboard") return live.confirmed ? { kind: "onboard", label: "En el bus, rumbo al colegio" } : { kind: "coming", label: "El bus paró en casa · falta confirmar que subió" };
     } else {
       if (live.run_status === "boarding" && s === "pending") return { kind: "boarding", label: "Subiendo al bus en el colegio" };
       if (s === "onboard" || s === "approaching") return { kind: "onboard", label: "En el bus, rumbo a casa" };
-      if (s === "dropped") return { kind: "home", label: "Llegó a casa" };
+      if (s === "dropped") return live.confirmed ? { kind: "home", label: "Llegó a casa" } : { kind: "near", label: "El bus paró en casa · ¿ya llegó?" };
     }
-    if (s === "no_show") return { kind: "missed", label: live.leg === "to_school" ? "No salió al bus" : "No subió al bus" };
+    if (s === "no_show") return { kind: "missed", label: live.leg === "to_school" ? "No salió al bus" : live.boarded_at ? "Entrega pendiente · llama a la oficina" : "No subió al bus" };
   }
   if (legs.every((l) => l.absent)) return { kind: "absent", label: "Hoy no va en el bus" };
   const done = [...legs].reverse().find((l) => l.run_status === "completed" && l.stop_status);
   // Going home, the run ended and nobody marked the drop-off: never say anything reassuring.
-  const unconfirmed = legs.find((l) => l.leg === "from_school" && l.run_status === "completed" && (l.stop_status === "onboard" || l.stop_status === "approaching"));
+  const unconfirmed = legs.find((l) => l.leg === "from_school" && l.run_status === "completed" && (["onboard", "approaching", "pending"].includes(l.stop_status ?? "") || (["no_show", "skipped"].includes(l.stop_status ?? "") && l.boarded_at)));
   if (unconfirmed) return { kind: "missed", label: "Entrega sin confirmar · llama a la oficina" };
+  const gpsOnly = legs.find((l) => l.leg === "from_school" && l.run_status === "completed" && l.stop_status === "dropped" && !l.confirmed);
+  if (gpsOnly) return { kind: "near", label: "El bus paró en casa · ¿ya llegó?" };
+  // Going to school, the run ended and nobody said this child got on
+  const morning = legs.find((l) => l.leg === "to_school" && l.run_status === "completed" && (["pending", "approaching"].includes(l.stop_status ?? "") || (l.stop_status === "onboard" && !l.confirmed)));
+  if (morning) return { kind: "missed", label: "Nadie confirmó que subió al bus" };
   const next = isToday ? legs.find((l) => !l.run_status && !l.absent) : legs.find((l) => !l.absent);
   if (next) {
     if (done?.leg === "to_school" && done.stop_status === "onboard") return { kind: "school", label: `En el colegio · regreso ${next.time ?? ""}`.trim() };
@@ -136,7 +148,7 @@ export async function live(studentId: string) {
       : { data: null };
     const p = pos as { lat: number; lng: number; speed: number | null; updated_at: string } | null;
     const fresh = !!p && Date.now() - new Date(p.updated_at).getTime() <= c.position_stale_s * 1000;
-    const { data: stop } = await supa.from("run_stop").select("id, status, boarded_at, dropped_at").eq("run_id", r.id).eq("student_id", studentId).maybeSingle();
+    const { data: stop } = await supa.from("run_stop").select("id, status, marked_by, boarded_at, dropped_at").eq("run_id", r.id).eq("student_id", studentId).maybeSingle();
     const home = stop ? (await coords("run_stop_geo", [stop.id])).get(stop.id) ?? null : null;
     const school = (await coords("school_geo", [route.school_id])).get(route.school_id) ?? null;
     const waiting = !!stop && (r.leg === "to_school" ? ["pending", "approaching"] : ["onboard"]).includes(stop.status) && r.status === "active";
@@ -148,7 +160,7 @@ export async function live(studentId: string) {
       driver: (r.driver as unknown as { name: string } | null) ? firstName((r.driver as unknown as { name: string }).name) : null,
       bus: p ? { lat: p.lat, lng: p.lng, updated_at: p.updated_at, fresh } : null,
       riding: !!stop,
-      stop: stop ? { status: stop.status, boarded_at: stop.boarded_at, dropped_at: stop.dropped_at, ...(home ?? {}) } : null,
+      stop: stop ? { status: stop.status, confirmed: !!stop.marked_by && stop.marked_by !== "gps", boarded_at: stop.boarded_at, dropped_at: stop.dropped_at, ...(home ?? {}) } : null,
       // Straight-line estimate, only when it means something (docs/geofencing.md §5)
       eta_min: waiting && fresh && dist != null ? Math.max(1, Math.round(dist / (kmh / 3.6) / 60)) : null,
       distance_m: waiting && fresh && dist != null ? Math.round(dist) : null,
@@ -161,10 +173,11 @@ export async function live(studentId: string) {
 /** Recent pickups and drop-offs (no GPS trail). */
 export async function history(studentId: string) {
   const supa = db();
-  const since = new Date(Date.now() - 31 * 86400_000).toISOString().slice(0, 10);
+  const c = await company();
+  const since = localNow(c.timezone, new Date(Date.now() - 31 * 86400_000)).date;
   const { data } = await supa.from("run_stop")
-    .select("status, boarded_at, dropped_at, marked_by, run:run_id(service_date, leg, status, route:route_id(name))")
-    .eq("student_id", studentId);
+    .select("status, boarded_at, dropped_at, marked_by, run:run_id!inner(service_date, leg, status, route:route_id(name))")
+    .eq("student_id", studentId).gte("run.service_date", since);
   return (data ?? [])
     .map((s) => {
       const run = s.run as unknown as { service_date: string; leg: string; status: string; route: { name: string } } | null;

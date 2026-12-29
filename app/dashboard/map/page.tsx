@@ -7,8 +7,8 @@ export default function MapPage() {
     <section>
       <div className="bt-page-head bt-in" style={{ marginBottom: 16 }}>
         <div>
-          <h1 className="bt-h1">Live map</h1>
-          <p>Every bus that&apos;s reporting, and your schools. Click a bus in the list to jump to it.</p>
+          <h1 className="bt-h1">Mapa en vivo</h1>
+          <p>Los buses que están reportando y tus colegios. Toca un bus de la lista para ir a él.</p>
         </div>
       </div>
       <FleetMap />

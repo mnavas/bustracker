@@ -1,4 +1,5 @@
-/* Shared plumbing for the phone-app API (/api/pair, /api/driver/*, /api/family/*).
+/* Shared plumbing for the phone-app API (/api/pair, /api/driver/*, /api/companion/*,
+   /api/family/*).
    The apps never talk to the database: they send a device token, the server checks
    it and answers with only what that phone may see (docs/privacy-and-safety.md). */
 
@@ -55,6 +56,7 @@ export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:300
 // ── Devices ────────────────────────────────────────────────────────────────
 
 export interface DriverDevice { id: string; kind: "driver"; driver_id: string; bus_id: string | null }
+export interface MonitorDevice { id: string; kind: "monitor"; monitor_id: string }
 export interface GuardianDevice { id: string; kind: "guardian"; guardian_id: string; auth_user_id: string; guardian_ids: string[] }
 
 async function deviceFrom(req: Request) {
@@ -62,7 +64,7 @@ async function deviceFrom(req: Request) {
   if (!m) return null;
   const { data } = await db()
     .from("device")
-    .select("id, kind, driver_id, guardian_id, bus_id, revoked")
+    .select("id, kind, driver_id, guardian_id, monitor_id, bus_id, revoked")
     .eq("token_hash", sha256(m[1].trim()))
     .maybeSingle();
   if (!data || data.revoked) return null;
@@ -76,6 +78,14 @@ export async function driverDevice(req: Request): Promise<DriverDevice | null> {
   const { data: drv } = await db().from("driver").select("status").eq("id", d.driver_id).maybeSingle();
   if (!drv || drv.status !== "active") return null;
   return { id: d.id, kind: "driver", driver_id: d.driver_id, bus_id: d.bus_id };
+}
+
+/** The companion's phone: the adult who rides with the children. */
+export async function monitorDevice(req: Request): Promise<MonitorDevice | null> {
+  const d = await deviceFrom(req);
+  if (!d || d.kind !== "monitor" || !d.monitor_id) return null;
+  const { data: m } = await db().from("monitor").select("status").eq("id", d.monitor_id).maybeSingle();
+  return m?.status === "active" ? { id: d.id, kind: "monitor", monitor_id: d.monitor_id } : null;
 }
 
 /**
@@ -92,7 +102,7 @@ export async function guardianDevice(req: Request): Promise<GuardianDevice | nul
   return { id: d.id, kind: "guardian", guardian_id: d.guardian_id, auth_user_id: g.auth_user_id, guardian_ids: (rows ?? []).map((r) => r.id) };
 }
 
-export async function issueDevice(row: { kind: "driver" | "guardian"; driver_id?: string; bus_id?: string | null; guardian_id?: string; label?: string | null }) {
+export async function issueDevice(row: { kind: "driver" | "guardian" | "monitor"; driver_id?: string; monitor_id?: string; bus_id?: string | null; guardian_id?: string; label?: string | null }) {
   const token = newToken();
   const { data, error } = await db().from("device").insert({ ...row, token_hash: sha256(token) }).select("id").single();
   if (error) throw new Error(error.message);
@@ -107,6 +117,15 @@ export interface Company {
   arrival_dwell_s: number; position_stale_s: number;
   notify_on_approach: boolean; notify_on_board: boolean; notify_on_drop: boolean; notify_on_run_start: boolean;
   quiet_hours_start: string | null; quiet_hours_end: string | null;
+}
+
+/** Days without service, by school: the reason, or null when the bus runs. */
+export async function noService(date: string) {
+  const { data } = await db().from("school_calendar").select("school_id, reason").eq("service_date", date).eq("is_service", false);
+  return (schoolId: string): string | null => {
+    const d = (data ?? []).find((x) => x.school_id === null || x.school_id === schoolId);
+    return d ? d.reason || "Sin servicio" : null;
+  };
 }
 
 export async function company(): Promise<Company> {

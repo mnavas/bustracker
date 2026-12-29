@@ -5,6 +5,7 @@
 
 import nodemailer from "nodemailer";
 import { createClient } from "@supabase/supabase-js";
+import { allow, forgive } from "@/lib/app/limit";
 import { company, db, firstName, issueDevice, maskEmail, sha256, sixDigits } from "@/lib/app/core";
 
 export const mailReady = () => !!process.env.SMTP_HOST;
@@ -18,6 +19,8 @@ const G_COLS = "id, name, email, auth_user_id, email_verified_at, status";
 
 // ── Email ──────────────────────────────────────────────────────────────────
 
+const h = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 async function send(to: string, subject: string, title: string, lines: string[], code: string) {
   const port = Number(process.env.SMTP_PORT || 587);
   const t = nodemailer.createTransport({
@@ -28,22 +31,24 @@ async function send(to: string, subject: string, title: string, lines: string[],
   const from = process.env.SMTP_ADMIN_EMAIL || process.env.SMTP_USER || "no-reply@bustracker.local";
   const html = `<!doctype html><html><body style="margin:0;background:#f5f3ee;font-family:Helvetica,Arial,sans-serif;color:#141a2b">
   <div style="max-width:460px;margin:0 auto;padding:28px 18px">
-    <div style="background:#0f1630;border-radius:16px 16px 0 0;padding:18px 22px;color:#e8ebf5;font-weight:700;font-size:16px">${c.name}<div style="height:6px;background:#f6b900;border-radius:3px;margin-top:14px;width:64px"></div></div>
+    <div style="background:#0f1630;border-radius:16px 16px 0 0;padding:18px 22px;color:#e8ebf5;font-weight:700;font-size:16px">${h(c.name)}<div style="height:6px;background:#f6b900;border-radius:3px;margin-top:14px;width:64px"></div></div>
     <div style="background:#fff;border-radius:0 0 16px 16px;padding:24px 22px">
-      <h1 style="font-size:20px;margin:0 0 10px">${title}</h1>
-      ${lines.map((l) => `<p style="font-size:15px;line-height:1.5;margin:0 0 10px">${l}</p>`).join("")}
+      <h1 style="font-size:20px;margin:0 0 10px">${h(title)}</h1>
+      ${lines.map((l) => `<p style="font-size:15px;line-height:1.5;margin:0 0 10px">${h(l)}</p>`).join("")}
       <div style="font-family:Menlo,monospace;font-size:34px;letter-spacing:8px;font-weight:700;background:#fff1c2;border-radius:12px;padding:14px;text-align:center;margin:16px 0">${code}</div>
       <p style="font-size:13px;color:#66708a;margin:0">El código vale 20 minutos. Si no lo pediste, ignora este correo.</p>
     </div>
   </div></body></html>`;
   await t.sendMail({
-    from: `"${process.env.SMTP_SENDER_NAME || c.name}" <${from}>`, to, subject,
+    from: { name: process.env.SMTP_SENDER_NAME || c.name, address: from }, to, subject,
     text: `${title}\n\n${lines.join("\n")}\n\nCódigo: ${code}\n\nEl código vale 20 minutos.`, html,
   });
 }
 
 async function sendCode(g: GuardianRow, purpose: "verify" | "reset") {
   if (!g.email) throw new AccountError("invalid", "Este familiar no tiene correo registrado. Pide a la empresa que lo agregue.");
+  // Each code allows 5 guesses, so the number of codes has to be limited too.
+  if (!allow(`code:${g.id}`, 5, 3600_000)) throw new AccountError("too_many", "Ya pediste varios códigos. Espera una hora o llama a la empresa.");
   const code = sixDigits();
   await db().from("email_code").update({ used_at: new Date().toISOString() }).eq("guardian_id", g.id).eq("purpose", purpose).is("used_at", null);
   await db().from("email_code").insert({ guardian_id: g.id, purpose, code_hash: sha256(`${g.id}:${code}`) });
@@ -99,7 +104,8 @@ export async function inviteInfo(code: string) {
 
 /** All guardian rows that share this email (the same parent under several children). */
 async function sameParent(email: string) {
-  const { data } = await db().from("guardian").select(G_COLS).ilike("email", email.trim());
+  // ilike ignores capitals, but % _ and \\ are wildcards in it: escaped, or "mari_@…" would find María.
+  const { data } = await db().from("guardian").select(G_COLS).ilike("email", email.trim().replace(/[\\%_]/g, "\\$&"));
   return (data ?? []) as GuardianRow[];
 }
 
@@ -135,13 +141,26 @@ async function finish(g: GuardianRow, label: string | null) {
   return { token, name: g.name };
 }
 
+/* A new password for an account that already exists waits here until the emailed code
+   proves who is asking (20 minutes, like the code). Lost on a restart: they start again. */
+const waiting = new Map<string, { password: string; until: number }>();
+
 /** Step 1 of joining: choose a password. Returns a token, or asks for the emailed code. */
 export async function join(code: string, password: string, label: string | null) {
   const { inv, g } = await inviteRow(code);
   if (!g.email) throw new AccountError("invalid", "Este familiar no tiene correo registrado. Pide a la empresa que lo agregue.");
+  if (password.length < 8) throw new AccountError("invalid", "La contraseña necesita al menos 8 caracteres.");
+  // An invitation someone else got hold of must not change the password of a working account.
+  if (mailReady() && (await verifiedAny(g.email))) {
+    const owner = (await sameParent(g.email)).find((r) => r.auth_user_id && r.email_verified_at)!;
+    if (!g.auth_user_id) await db().from("guardian").update({ auth_user_id: owner.auth_user_id }).eq("id", g.id);
+    for (const [k, v] of waiting) if (v.until < Date.now()) waiting.delete(k);
+    waiting.set(inv.id, { password, until: Date.now() + 20 * 60_000 });
+    await sendCode({ ...g, auth_user_id: owner.auth_user_id }, "verify");
+    return { step: "verify" as const, email: maskEmail(g.email) };
+  }
   const userId = await setPassword(g, password);
-  const alreadyVerified = await verifiedAny(g.email);
-  if (mailReady() && !alreadyVerified) {
+  if (mailReady()) {
     await linkAccount(g, userId, false);
     await sendCode(g, "verify");
     return { step: "verify" as const, email: maskEmail(g.email) };
@@ -166,6 +185,10 @@ export async function verify(input: { invite?: string; email?: string; code: str
   } else if (input.email) g = await guardianByEmail(input.email);
   if (!g?.auth_user_id) throw new AccountError("invalid", "No encontramos esa cuenta. Empieza desde la invitación.");
   await checkCode(g, "verify", input.code);
+  if (inviteId && waiting.has(inviteId)) {
+    await setPassword(g, waiting.get(inviteId)!.password);
+    waiting.delete(inviteId);
+  }
   await linkAccount(g, g.auth_user_id, true);
   if (inviteId) await db().from("guardian_invite").update({ used_at: new Date().toISOString() }).eq("id", inviteId);
   return finish(g, label);
@@ -178,10 +201,13 @@ export async function resend(input: { invite?: string; email?: string }) {
 
 /** Sign in on another phone or browser. */
 export async function login(email: string, password: string, label: string | null) {
+  const key = `login:${email.trim().toLowerCase()}`;
+  if (!allow(key, 10, 15 * 60_000)) throw new AccountError("too_many", "Demasiados intentos. Espera 15 minutos o usa “Olvidé mi contraseña”.");
   const url = process.env.SUPABASE_INTERNAL_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const anon = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await anon.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error || !data.user) throw new AccountError("wrong_password", "Correo o contraseña incorrectos.");
+  forgive(key);
   const { data: rows } = await db().from("guardian").select(G_COLS).eq("auth_user_id", data.user.id).eq("status", "active");
   const g = (rows ?? [])[0] as GuardianRow | undefined;
   if (!g) throw new AccountError("not_allowed", "Esta cuenta no tiene niños asignados. Pide a la empresa que revise.");

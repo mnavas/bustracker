@@ -13,15 +13,15 @@ function SchoolForm({ school, pin }: { school?: School; pin?: { lat: number; lng
     <form action={saveSchool} style={{ display: "grid", gap: 14 }}>
       {school && <input type="hidden" name="id" value={school.id} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}>
-        <label className="bt-field"><span>Name *</span><input className="bt-input" name="name" required defaultValue={school?.name ?? ""} placeholder="Colegio San José" /></label>
-        <label className="bt-field"><span>Address</span><input className="bt-input" name="address" defaultValue={school?.address ?? ""} placeholder="Av. Principal 100" /></label>
-        <label className="bt-field"><span>Contact</span><input className="bt-input" name="contact" defaultValue={school?.contact ?? ""} placeholder="Front office phone" /></label>
+        <label className="bt-field"><span>Nombre *</span><input className="bt-input" name="name" required defaultValue={school?.name ?? ""} placeholder="Colegio San José" /></label>
+        <label className="bt-field"><span>Dirección</span><input className="bt-input" name="address" defaultValue={school?.address ?? ""} placeholder="Av. Principal 100" /></label>
+        <label className="bt-field"><span>Contacto</span><input className="bt-input" name="contact" defaultValue={school?.contact ?? ""} placeholder="Teléfono de secretaría" /></label>
       </div>
       <div className="bt-field">
-        <span>Where is it?</span>
+        <span>¿Dónde está?</span>
         <MapPicker prefix="loc" kind="school" lat={pin?.lat} lng={pin?.lng} height={260} />
       </div>
-      <div><SubmitButton icon="check" pending="Saving…" done="School saved">{school ? "Save school" : "Add school"}</SubmitButton></div>
+      <div><SubmitButton icon="check" pending="Guardando…" done="Guardado">{school ? "Guardar" : "Agregar colegio"}</SubmitButton></div>
     </form>
   );
 }
@@ -42,13 +42,13 @@ export default async function SchoolsPage() {
     <section>
       <div className="bt-page-head bt-in">
         <div>
-          <h1 className="bt-h1">Schools</h1>
-          <p>The schools your routes serve. Each needs a pin: it&apos;s where the morning run ends and the afternoon run starts.</p>
+          <h1 className="bt-h1">Colegios</h1>
+          <p>Los colegios de tus rutas. Marca cada uno en el mapa: ahí termina la ida y empieza el regreso.</p>
         </div>
       </div>
 
       <details className="bt-add bt-in bt-in-1" open={list.length === 0} style={{ marginBottom: 16 }}>
-        <summary><span className="bt-btn"><Icon name="plus" size={17} /> Add a school</span></summary>
+        <summary><span className="bt-btn"><Icon name="plus" size={17} /> Agregar un colegio</span></summary>
         <div className="bt-add-body bt-card bt-card-pad" style={{ marginTop: 12 }}><SchoolForm /></div>
       </details>
 
@@ -61,12 +61,12 @@ export default async function SchoolsPage() {
                 <span className="bt-tile ink"><Icon name="school" size={20} /></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: "block", fontWeight: 700, fontSize: 15.5 }}>{sc.name}</span>
-                  <span className="bt-muted" style={{ fontSize: 13 }}>{[sc.address, sc.contact].filter(Boolean).join(" · ") || "No address yet"}</span>
+                  <span className="bt-muted" style={{ fontSize: 13 }}>{[sc.address, sc.contact].filter(Boolean).join(" · ") || "Sin dirección"}</span>
                 </span>
-                <span className="bt-chip">{count(students, sc.id)} students</span>
-                <span className="bt-chip">{count(routes, sc.id)} routes</span>
-                {pin ? <span className="bt-chip go"><Icon name="pin" size={12} /> Pinned</span> : <span className="bt-chip stop">No pin</span>}
-                <span className="bt-btn-ghost">Edit</span>
+                <span className="bt-chip">{count(students, sc.id)} niños</span>
+                <span className="bt-chip">{count(routes, sc.id)} rutas</span>
+                {pin ? <span className="bt-chip go"><Icon name="pin" size={12} /> En el mapa</span> : <span className="bt-chip stop">Sin marcar</span>}
+                <span className="bt-btn-ghost">Editar</span>
               </summary>
               <div style={{ padding: "0 22px 22px" }}>
                 <SchoolForm school={sc} pin={pin} />

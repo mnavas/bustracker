@@ -1,6 +1,6 @@
 # Administration & Maintenance
 
-Backups, updates, email (SMTP), push credentials, troubleshooting, and the full CLI reference.
+HTTPS, backups, updates, email (SMTP), security, troubleshooting, and the full CLI reference.
 
 ---
 
@@ -20,8 +20,9 @@ All management runs through one command (`bustracker` on Windows):
 ./bustracker storage-setup Configure the media storage bucket + policies (idempotent)
 ./bustracker add-admin     Create a dashboard admin (email + password)
 ./bustracker set-email     Add or change the email (SMTP) for parent codes and invites
-./bustracker backup        Dump the database to backups/
-./bustracker restore       Restore a backup: ./bustracker restore backups/file.sql
+./bustracker https         Serve it at your own domain: ./bustracker https buses.example.com
+./bustracker backup        Save the database and the files to backups/
+./bustracker restore       Bring a backup back: ./bustracker restore backups/file.tar.gz
 ./bustracker hostname      List the URLs the server is reachable at
 ./bustracker keys          Show the generated secrets (truncated)
 ./bustracker help          Show all commands
@@ -35,14 +36,38 @@ All management runs through one command (`bustracker` on Windows):
 |---|---|---|---|
 | 3000 | `WEB_PORT` | BusTracker dashboard, `/familia`, and the phone API | Admin, drivers' and parents' phones |
 | 8000 | `API_PORT` | Supabase API (Kong) | The dashboard |
-| 3001 | `STUDIO_PORT` | Supabase Studio | Database admin UI — keep private |
+| 3001 | `STUDIO_PORT` | Supabase Studio | Database admin. **It has no password**, so it answers only on the server itself |
 
-The phones only need the dashboard port: expose it (ideally behind HTTPS) for drivers on mobile
-data and parents at home; keep Studio private.
+To open Studio from another computer, make a tunnel: `ssh -L 3001:localhost:3001 you@server`, then
+`http://localhost:3001`. Up to 0.2.1 it answered to the whole network: update if you run one of those.
+
+With [HTTPS](#https-and-your-own-domain) only ports 80 and 443 answer outside the server.
 
 The install picks the next free port when a default is taken (for example by another stack such
 as Taximeter) and writes it to `.env`. To change one later, edit `.env` and run
 `./bustracker update`.
+
+---
+
+## HTTPS and your own domain
+
+Phones on mobile data need an address on the internet, and children's data should travel encrypted.
+On a server with a public address:
+
+1. At your domain provider, create an `A` record (say `buses.example.com`) pointing to the server.
+2. Open ports 80 and 443 on its firewall.
+3. Run:
+
+```bash
+./bustracker https buses.example.com
+```
+
+It gets the certificate, renews it by itself, and closes the other ports to the outside. Connected
+phones keep the old address: give each one a new code afterwards. `./bustracker https off` goes back
+to the local network.
+
+HTTPS also turns on two things browsers refuse without it: alerts with the family's page closed, and
+the companion's list opening without signal.
 
 ---
 
@@ -52,17 +77,19 @@ as Taximeter) and writes it to `.env`. To change one later, edit `.env` and run
 ./bustracker backup
 ```
 
-Writes a timestamped SQL dump to `backups/bustracker_db_<timestamp>.sql`. Copy these somewhere safe
-(another disk, object storage). Back up before every update.
-
-Restore:
+Saves the database (children, runs, accounts) and the files in one
+`backups/bustracker_<time>.tar.gz`. **Copy it to another computer or a USB drive**, somewhere only you
+can open: it holds the children's data.
 
 ```bash
-./bustracker restore backups/bustracker_db_20260101_120000.sql
-./bustracker restart
+./bustracker restore backups/bustracker_20270115_180000.tar.gz
 ```
 
-Restore **overwrites** the current database — you'll be asked to confirm.
+Restoring replaces today's data with the backup's. It saves what you have now first and prints how to
+undo it; if anything fails, nothing changes. Backups made by older versions (`.sql`) work too.
+
+> Up to 0.2.1, `restore` said "Database restored" and changed nothing on a server that already had
+> data. If you relied on it, update and restore again.
 
 ---
 
@@ -72,7 +99,7 @@ Restore **overwrites** the current database — you'll be asked to confirm.
 ./bustracker update
 ```
 
-**Back up first.** Then `update`:
+From 0.3.0 it saves a backup first (coming from an older version, run `./bustracker backup` yourself). Then it:
 
 1. pulls the latest version (`git pull origin main`),
 2. rebuilds the app image,
@@ -97,8 +124,7 @@ Create another dashboard admin:
 
 - **Public sign-up is off.** Nobody can make an account from the sign-in page or the API. Admins are
   created only by the install wizard and `add-admin`.
-- **Only admin accounts open the dashboard.** An account without the admin mark (later: parent and
-  driver accounts) is turned away at sign-in, and the database itself gives it no access to the
+- **Only admin accounts open the dashboard.** An account without the admin mark (a parent's) is turned away at sign-in, and the database itself gives it no access to the
   company's data: no children's names, homes or care notes.
 - Forgot the password? Run `./bustracker add-admin` with a new email, sign in, carry on.
 
@@ -114,7 +140,7 @@ Phones and other computers reach BusTracker at the address in `.env`:
 | `NEXT_PUBLIC_SUPABASE_URL` | `http://192.168.1.20:8000` |
 | `SITE_URL` | same as `NEXT_PUBLIC_APP_URL` |
 
-`localhost` and `127.x.x.x` only work on the server itself. Run `./bustracker hostname` to see this
+With a domain, `./bustracker https` sets all three. `localhost` and `127.x.x.x` only work on the server itself. Run `./bustracker hostname` to see this
 computer's network address, put it (or your domain) in those three settings, and run
 `./bustracker update`. Settings in the dashboard shows a warning while the address is one phones
 can't open.
@@ -142,32 +168,24 @@ are), and a parent who forgets their password needs a new invitation.
 
 ---
 
-## Push notifications (FCM / APNs)
+## Alerts with the page closed
 
-*Not sent yet: planned.* Alerts to parents when their app is closed will go through Google's and
-Apple's push gateways, which need per-app credentials. Today alerts reach parents while the app or
-browser page is open. Keep the credential files under `secrets/` (git-ignored) and point
-`.env` at them:
-
-```
-PUSH_FCM_CREDENTIALS_FILE=secrets/fcm-service-account.json   # Android (Firebase service account)
-PUSH_APNS_KEY_FILE=secrets/apns-key.p8                       # iOS (APNs auth key)
-PUSH_APNS_KEY_ID=...
-PUSH_APNS_TEAM_ID=...
-PUSH_APNS_BUNDLE_ID=...
-```
-
-Without push, the live map and in-app alerts work; only closed-app alerts are unavailable.
+Nothing to set up beyond [HTTPS](#https-and-your-own-domain). Each family presses **Activar avisos**
+once on their page (on iPhone, after adding the page to the home screen). The server makes its own
+keys, and each message is encrypted for that browser: Google, Apple, Mozilla or Microsoft carry it
+without being able to read it. The parent app alerts only while it is open.
 
 ---
 
 ## Data retention & privacy
 
-- The per-run **GPS trail** (`route_point`) is purged after `TRAIL_RETENTION_DAYS` (default 30);
-  attendance records (times + places) persist for accountability.
-- Student **home locations** and **care notes** are the most sensitive data in the system. They are
-  shown only to admins and to the assigned driver during a run, never to any parent.
-- See the privacy model for the full access rules (internal docs).
+- **The bus's trail and last position** are deleted after the days in Ajustes → Privacidad (30 unless
+  you change it), checked every 10 minutes. The attendance record stays until you delete it.
+- **Homes and care notes** are shown to the office and, during today's run, to its driver and companion.
+  Never to another family.
+- **A child's health** in a "feels unwell" notice reaches only the office.
+- You answer for this data. In Ecuador that is the Ley Orgánica de Protección de Datos Personales:
+  ask families for consent, keep what you need, and end the session of anyone who leaves.
 
 ---
 
@@ -176,10 +194,11 @@ Without push, the live map and in-app alerts work; only closed-app alerts are un
 - All secrets (`POSTGRES_PASSWORD`, `JWT_SECRET`, Supabase keys) are generated at install into
   `.env`. **Keep `.env` private** and never commit it — it's git-ignored.
 - `docker/kong.yml` is generated from the template with your real keys and is also git-ignored.
-- Push credentials under `secrets/` are git-ignored.
-- Put the server behind HTTPS (a reverse proxy such as Caddy or Nginx with a certificate) for
-  production; phones should pair and sign in over `https://`.
-- Keep Supabase Studio (port 3001) off the public internet.
+- On the internet, use [HTTPS](#https-and-your-own-domain).
+- Docker opens its ports past `ufw`: don't count on it to hide one.
+- Password guessing is slowed: 10 tries in 15 minutes per family account, 30 sign-ins in 5 minutes per
+  address on the dashboard. Still, choose a long password.
+- Lost phone: **Cerrar sesión** on that person's row in Buses y personal, or on the family member.
 
 ---
 
@@ -212,9 +231,6 @@ set in `docker-compose.yml` (`ulimits: nofile`). Ensure your Docker daemon allow
 **The build fails on `COPY /app/public`.** Ensure the `public/` folder exists in the repo (it is
 committed); a corrupted checkout can drop it.
 
-**Studio shows "unhealthy".** Cosmetic — Studio's healthcheck expects a `pg-meta` service that isn't
-part of this stack. Studio still works.
-
 **Sign-in goes back to the sign-in page.** Usually the browser address differs from
 `NEXT_PUBLIC_APP_URL`, or the update hasn't been applied. Open the dashboard with the "On your
 network" link that `start` prints, and run `./bustracker update` once.
@@ -222,13 +238,13 @@ network" link that `start` prints, and run `./bustracker update` once.
 **"This account can't open the company dashboard."** The account has no admin mark. Create an admin
 with `./bustracker add-admin`.
 
-**The live map stays empty.** Buses appear only once a driver app reports in (v0.2). If one does and
+**The live map stays empty.** Buses appear only while a driver app reports in. If one does and
 nothing shows, run `./bustracker update` (it fixes the live-updates route in `docker/kong.yml`) and
 check `./bustracker logs realtime`.
 
 **Can't reach the dashboard from a phone.** The server URL in the pairing QR / parent invite must be
-reachable from mobile data, not just your LAN. Use a public address or domain, and open the port /
-set up your reverse proxy.
+reachable from mobile data, not just your LAN. Use a domain with
+`./bustracker https`.
 
 **Check everything is up:**
 ```bash
@@ -243,6 +259,5 @@ set up your reverse proxy.
 |---|---|
 | `.env` | All configuration and secrets (git-ignored) |
 | `docker/kong.yml` | Generated gateway config (git-ignored) |
-| `secrets/` | Push credential files (git-ignored) |
 | `supabase/migrations/` | Database schema, run in order on a fresh DB |
-| `backups/` | Your database dumps |
+| `backups/` | Your backups: private, copy them elsewhere |

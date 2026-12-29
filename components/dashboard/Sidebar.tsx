@@ -5,16 +5,17 @@ import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, Icon, Wordmark, type IconName } from "@/components/brand";
 
-const NAV: { href: string; label: string; icon: IconName; soon?: boolean }[] = [
-  { href: "/dashboard", label: "Overview", icon: "overview" },
-  { href: "/dashboard/map", label: "Live map", icon: "map" },
-  { href: "/dashboard/runs", label: "Today", icon: "calendar" },
-  { href: "/dashboard/routes", label: "Routes", icon: "route" },
-  { href: "/dashboard/students", label: "Students", icon: "student" },
-  { href: "/dashboard/fleet", label: "Buses & staff", icon: "bus" },
-  { href: "/dashboard/schools", label: "Schools", icon: "school" },
-  { href: "/dashboard/reports", label: "Reports", icon: "report", soon: true },
-  { href: "/dashboard/settings", label: "Settings", icon: "settings" },
+const NAV: { href: string; label: string; icon: IconName; }[] = [
+  { href: "/dashboard", label: "Inicio", icon: "overview" },
+  { href: "/dashboard/map", label: "Mapa en vivo", icon: "map" },
+  { href: "/dashboard/runs", label: "Hoy", icon: "calendar" },
+  { href: "/dashboard/routes", label: "Rutas", icon: "route" },
+  { href: "/dashboard/students", label: "Niños", icon: "student" },
+  { href: "/dashboard/fleet", label: "Buses y personal", icon: "bus" },
+  { href: "/dashboard/schools", label: "Colegios", icon: "school" },
+  { href: "/dashboard/calendar", label: "Días sin bus", icon: "pause" },
+  { href: "/dashboard/reports", label: "Reportes", icon: "report" },
+  { href: "/dashboard/settings", label: "Ajustes", icon: "settings" },
 ];
 
 export default function Sidebar({ email }: { email: string | null }) {
@@ -33,7 +34,7 @@ export default function Sidebar({ email }: { email: string | null }) {
       <div className="bt-side-brand">
         <Wordmark />
         <small className="bt-side-sub">
-          Company dashboard
+          Panel de la empresa
         </small>
       </div>
 
@@ -45,7 +46,6 @@ export default function Sidebar({ email }: { email: string | null }) {
             <Link key={item.href} href={item.href} className={`bt-nav-link${active ? " active" : ""}`}>
               <Icon name={item.icon} size={19} />
               {item.label}
-              {item.soon && <span className="bt-nav-soon">Soon</span>}
             </Link>
           );
         })}
@@ -68,7 +68,7 @@ export default function Sidebar({ email }: { email: string | null }) {
         >
           <Avatar name={email ?? "Admin"} size={32} />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12, color: "var(--street-muted)" }}>Signed in</div>
+            <div style={{ fontSize: 12, color: "var(--street-muted)" }}>Tu cuenta</div>
             <div
               title={email ?? ""}
               style={{ fontSize: 13, color: "var(--street-ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
@@ -78,8 +78,8 @@ export default function Sidebar({ email }: { email: string | null }) {
           </div>
           <button
             onClick={logout}
-            title="Sign out"
-            aria-label="Sign out"
+            title="Salir"
+            aria-label="Salir"
             style={{
               background: "transparent",
               border: 0,

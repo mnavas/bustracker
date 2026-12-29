@@ -1,0 +1,17 @@
+# HTTPS for a server on the internet. Used only after: ./bustracker https <domain>
+# Caddy asks for the certificate and renews it by itself.
+{$SITE_DOMAIN} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Sign-in to the dashboard, and photos. The database API stays inside.
+	@supabase path /auth/v1/* /storage/v1/object/public/*
+	handle @supabase {
+		reverse_proxy kong:8000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy bustracker:3000
+	}
+}

@@ -4,9 +4,11 @@
    and parent alerts (docs/geofencing.md). The server decides; the phone only drives. */
 
 import { alert } from "@/lib/app/notify";
-import { company, coords, db, dowOf, firstName, localNow, metres, wkt, type Company, type DriverDevice } from "@/lib/app/core";
+import { company, coords, db, dowOf, firstName, localNow, metres, noService, wkt, type Company, type DriverDevice } from "@/lib/app/core";
 
 export type Leg = "to_school" | "from_school";
+/** Who said so. "gps" is a guess (the bus stopped at the door); the rest are people. */
+export type Marker = "driver" | "monitor" | "guardian";
 const LEGS_OF: Record<string, Leg[]> = { round: ["to_school", "from_school"], to_school: ["to_school"], from_school: ["from_school"] };
 const hhmm = (iso: string, tz: string) =>
   new Intl.DateTimeFormat("es-EC", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
@@ -20,12 +22,6 @@ interface RouteRow {
 export async function driverRoutes(dev: DriverDevice): Promise<RouteRow[]> {
   const { data } = await db().from("route").select("id, name, direction, is_academy, school_id, default_bus_id, default_driver_id, active").eq("active", true);
   return (data ?? []).filter((r) => r.default_driver_id === dev.driver_id || (!!dev.bus_id && r.default_bus_id === dev.bus_id));
-}
-
-async function noServiceSchools(date: string) {
-  const { data } = await db().from("school_calendar").select("school_id, is_service").eq("service_date", date);
-  const off = new Set<string | null>((data ?? []).filter((d) => !d.is_service).map((d) => d.school_id));
-  return (schoolId: string) => off.has(null) || off.has(schoolId);
 }
 
 /** Who rides a route's leg on a date (active memberships for that weekday, active students). */
@@ -42,10 +38,11 @@ async function riders(routeId: string, leg: Leg, date: string) {
 }
 
 /** Today's legs for this driver, with any run already started. */
-export async function today(dev: DriverDevice) {
+export const today = async (dev: DriverDevice) => dayRuns(await driverRoutes(dev));
+
+export async function dayRuns(routes: RouteRow[]) {
   const c = await company();
   const now = localNow(c.timezone);
-  const routes = await driverRoutes(dev);
   if (routes.length === 0) return { date: now.date, runs: [] };
   const supa = db();
   const ids = routes.map((r) => r.id);
@@ -53,19 +50,21 @@ export async function today(dev: DriverDevice) {
     supa.from("route_schedule").select("route_id, days_of_week, am_departure_time, pm_departure_time, active").in("route_id", ids).eq("active", true),
     supa.from("run").select("id, route_id, leg, status, started_at, ended_at").in("route_id", ids).eq("service_date", now.date),
     supa.from("school").select("id, name"),
-    noServiceSchools(now.date),
+    noService(now.date),
   ]);
   const schoolName = new Map((schools ?? []).map((s) => [s.id, s.name]));
   const out = [];
   for (const r of routes) {
     const sched = (scheds ?? []).find((s) => s.route_id === r.id);
-    if (!sched || !(sched.days_of_week ?? []).includes(now.dow) || isOff(r.school_id)) continue;
+    const goes = !!sched && (sched.days_of_week ?? []).includes(now.dow) && !isOff(r.school_id);
     for (const leg of LEGS_OF[r.direction] ?? []) {
       const run = (runs ?? []).find((x) => x.route_id === r.id && x.leg === leg);
+      // A run on the road stays on the phone even if the office changes the day meanwhile
+      if (!goes && !run) continue;
       const list = await riders(r.id, leg, now.date);
       out.push({
         route_id: r.id, route: r.name, leg, academy: r.is_academy, school: schoolName.get(r.school_id) ?? "",
-        time: (leg === "to_school" ? sched.am_departure_time : sched.pm_departure_time)?.slice(0, 5) ?? null,
+        time: (leg === "to_school" ? sched?.am_departure_time : sched?.pm_departure_time)?.slice(0, 5) ?? null,
         students: list.length,
         run: run ? { id: run.id, status: run.status, started_at: run.started_at, ended_at: run.ended_at } : null,
       });
@@ -75,38 +74,48 @@ export async function today(dev: DriverDevice) {
   return { date: now.date, runs: out };
 }
 
-/** Start (or pick up again) today's run of a route leg. */
-export async function startRun(dev: DriverDevice, routeId: string, leg: Leg) {
+/** Routes a companion rides on. */
+export async function monitorRoutes(monitorId: string): Promise<RouteRow[]> {
+  const { data } = await db().from("route").select("id, name, direction, is_academy, school_id, default_bus_id, default_driver_id, active").eq("active", true).eq("default_monitor_id", monitorId);
+  return data ?? [];
+}
+
+/** Start (or pick up again) today's run of a route leg, by its driver. */
+export const startRun = async (dev: DriverDevice, routeId: string, leg: Leg) =>
+  openRun((await driverRoutes(dev)).find((r) => r.id === routeId), leg, dev.driver_id, dev.bus_id);
+
+/** The companion can start it too: without the driver's app there is a list and alerts, only no map. */
+export const startAsMonitor = async (monitorId: string, routeId: string, leg: Leg) => {
+  const route = (await monitorRoutes(monitorId)).find((r) => r.id === routeId);
+  return openRun(route, leg, route?.default_driver_id ?? null, null);
+};
+
+async function openRun(route: RouteRow | undefined, leg: Leg, driverId: string | null, busId: string | null) {
   const c = await company();
   const now = localNow(c.timezone);
-  const route = (await driverRoutes(dev)).find((r) => r.id === routeId);
   if (!route || !(LEGS_OF[route.direction] ?? []).includes(leg)) return { error: "not_allowed" as const };
+  const routeId = route.id;
   const supa = db();
   const { data: existing } = await supa.from("run").select("id, status").eq("route_id", routeId).eq("service_date", now.date).eq("leg", leg).maybeSingle();
   if (existing && ["boarding", "active"].includes(existing.status)) return { runId: existing.id as string };
   if (existing && existing.status === "completed") return { error: "done" as const };
 
-  const status = leg === "from_school" ? "boarding" : "active";
-  const row = { route_id: routeId, bus_id: dev.bus_id ?? route.default_bus_id, driver_id: dev.driver_id, service_date: now.date, leg, status, started_at: new Date().toISOString() };
-  const ins = existing
-    ? await supa.from("run").update(row).eq("id", existing.id).select("id").single()
-    : await supa.from("run").insert(row).select("id").single();
-  if (ins.error) throw new Error(ins.error.message);
-  const runId = ins.data.id as string;
-
   // The roster, with absences the parents reported applied up front.
   const list = await riders(routeId, leg, now.date);
   const { data: abs } = await supa.from("absence").select("id, student_id, shift").eq("service_date", now.date).in("student_id", list.map((s) => s.student_id));
   const shift = leg === "to_school" ? "am" : "pm";
-  await supa.from("run_stop").delete().eq("run_id", runId);
   const stops = list.map((s, i) => {
     const a = (abs ?? []).find((x) => x.student_id === s.student_id && (x.shift === "both" || x.shift === shift));
-    return { run_id: runId, student_id: s.student_id, seq: i + 1, stop_geog: s.stop_geog ?? s.student?.home_geog ?? null, status: a ? "absent" : "pending", exception_id: a?.id ?? null };
+    return { student_id: s.student_id, seq: i + 1, stop_geog: s.stop_geog ?? s.student?.home_geog ?? null, status: a ? "absent" : "pending", exception_id: a?.id ?? null };
   });
-  if (stops.length) {
-    const { error } = await supa.from("run_stop").insert(stops);
-    if (error) throw new Error(error.message);
-  }
+  // Run and children in one step: two phones pressing Start get the same run, with its list.
+  const { data: opened, error } = await supa.rpc("open_run", {
+    p_run: { route_id: routeId, bus_id: busId ?? route.default_bus_id, driver_id: driverId, service_date: now.date, leg, status: leg === "from_school" ? "boarding" : "active" },
+    p_stops: stops,
+  }).single<{ run_id: string; made: boolean }>();
+  if (error) throw new Error(error.message);
+  const runId = opened.run_id;
+  if (!opened.made) return { runId };
   if (leg === "to_school") {
     await alert("run_started", {
       runId, studentIds: stops.filter((s) => s.status === "pending").map((s) => s.student_id),
@@ -155,14 +164,14 @@ export async function runDetail(runId: string) {
 }
 
 /** The school muster (going-home legs): who got on. Everyone else is marked "didn't board". */
-export async function board(runId: string, present: string[], tz: string, routeName: string) {
+export async function board(runId: string, present: string[], tz: string, routeName: string, by: Marker = "driver") {
   const supa = db();
   const at = new Date().toISOString();
   const { data: stops } = await supa.from("run_stop").select("id, student_id, status").eq("run_id", runId);
   const on = (stops ?? []).filter((s) => s.status === "pending" && present.includes(s.student_id));
   const missed = (stops ?? []).filter((s) => s.status === "pending" && !present.includes(s.student_id));
-  if (on.length) await supa.from("run_stop").update({ status: "onboard", boarded_at: at, marked_by: "driver" }).in("id", on.map((s) => s.id));
-  if (missed.length) await supa.from("run_stop").update({ status: "no_show", marked_by: "driver" }).in("id", missed.map((s) => s.id));
+  if (on.length) await supa.from("run_stop").update({ status: "onboard", boarded_at: at, marked_by: by }).in("id", on.map((s) => s.id)).eq("status", "pending");
+  if (missed.length) await supa.from("run_stop").update({ status: "no_show", marked_by: by }).in("id", missed.map((s) => s.id)).eq("status", "pending");
   await supa.from("run").update({ status: "active" }).eq("id", runId);
   await alert("child_boarded", {
     runId, studentIds: on.map((s) => s.student_id),
@@ -174,79 +183,148 @@ export async function board(runId: string, present: string[], tz: string, routeN
   });
 }
 
-/** One-tap actions on a stop. */
-export async function stopAction(runId: string, leg: Leg, studentId: string, action: string, tz: string) {
+/**
+ * One-tap actions on a stop, by the driver or the companion.
+ *   done     got on (to school) / got off at home (from school)
+ *   board    got on at school, before or after the bus left
+ *   no_show, skip, undo
+ * A person's word replaces the GPS's guess, and saying the same thing twice (two
+ * people, or a phone resending after a dead zone) changes nothing and alerts no one.
+ */
+export async function stopAction(runId: string, leg: Leg, studentId: string, action: string, tz: string, by: Marker = "driver", when_?: unknown) {
   const supa = db();
-  const { data: s } = await supa.from("run_stop").select("id, status, boarded_at").eq("run_id", runId).eq("student_id", studentId).maybeSingle();
+  const { data: s } = await supa.from("run_stop").select("id, status, boarded_at, dropped_at, marked_by").eq("run_id", runId).eq("student_id", studentId).maybeSingle();
   if (!s) return false;
-  const at = new Date().toISOString();
+  // A tap made without signal arrives later with the time it was made (at most 12 h ago)
+  const t = Number(when_);
+  const at = new Date(t && t <= Date.now() && t > Date.now() - 12 * 3600_000 ? t : Date.now()).toISOString();
+  const byPerson = !!s.marked_by && s.marked_by !== "gps";
+  const set = async (patch: Record<string, unknown>) => { const { error } = await supa.from("run_stop").update(patch).eq("id", s.id); if (error) throw new Error(error.message); };
+
   if (action === "no_show" || action === "skip") {
-    await supa.from("run_stop").update({ status: action === "skip" ? "skipped" : "no_show", marked_by: "driver" }).eq("id", s.id);
+    const status = action === "skip" ? "skipped" : "no_show";
+    if (s.status === status && byPerson) return true;
+    // "Couldn't leave them at home" means the child is still on the bus: keep when they got on.
+    await set({ status, marked_by: by, ...(leg === "to_school" ? { boarded_at: null } : { dropped_at: null }) });
     if (action === "no_show") {
+      const neverOn = leg === "from_school" && !s.boarded_at;
       await alert("child_missed", {
         runId, studentIds: [studentId],
         text: (n) => leg === "to_school"
           ? { title: `${n} no salió al bus`, body: `El bus pasó por casa a las ${hhmm(at, tz)} y ${n} no salió. El bus siguió su ruta.` }
-          : { title: `Entrega pendiente de ${n}`, body: `El conductor no pudo dejar a ${n} en casa. La empresa te llamará.` },
+          : neverOn
+            ? { title: `${n} no subió al bus`, body: `${n} no estaba a la salida del colegio. Si ya pasaste a recoger a ${n}, no hace falta hacer nada.` }
+            : { title: `Entrega pendiente de ${n}`, body: `El conductor no pudo dejar a ${n} en casa. La empresa te llamará.` },
       });
     }
+  } else if (action === "board" || (action === "done" && leg === "to_school")) {
+    if (s.status === "onboard" && byPerson) return true;
+    const when = s.status === "onboard" && s.boarded_at ? s.boarded_at : at;
+    await set({ status: "onboard", boarded_at: when, dropped_at: null, marked_by: by });
+    await alert("child_boarded", {
+      runId, studentIds: [studentId],
+      text: (n) => ({ title: `${n} subió al bus`, body: leg === "to_school" ? `Recogimos a ${n} a las ${hhmm(when, tz)}.` : `Subió en el colegio a las ${hhmm(when, tz)}. Te avisamos cuando esté cerca de casa.` }),
+    });
   } else if (action === "done") {
-    if (leg === "to_school") {
-      await supa.from("run_stop").update({ status: "onboard", boarded_at: at, marked_by: "driver" }).eq("id", s.id);
-      await alert("child_boarded", { runId, studentIds: [studentId], text: (n) => ({ title: `${n} subió al bus`, body: `Recogimos a ${n} a las ${hhmm(at, tz)}.` }) });
-    } else {
-      await supa.from("run_stop").update({ status: "dropped", dropped_at: at, marked_by: "driver" }).eq("id", s.id);
-      await alert("child_dropped", { runId, studentIds: [studentId], text: (n) => ({ title: `${n} llegó a casa`, body: `${n} bajó del bus a las ${hhmm(at, tz)}.` }) });
-    }
+    if (s.status === "dropped" && byPerson) return true;
+    const when = s.status === "dropped" && s.dropped_at ? s.dropped_at : at;
+    await set({ status: "dropped", dropped_at: when, marked_by: by });
+    await alert("child_dropped", { runId, studentIds: [studentId], text: (n) => ({ title: `${n} llegó a casa`, body: `${n} bajó del bus a las ${hhmm(when, tz)}.` }) });
   } else if (action === "undo") {
-    const back = leg === "from_school" && s.boarded_at ? "onboard" : "pending";
-    await supa.from("run_stop").update({ status: back, marked_by: null, arrival_since: null, ...(leg === "to_school" ? { boarded_at: null } : { dropped_at: null }) }).eq("id", s.id);
-    await supa.from("geofence_event").delete().eq("run_id", runId).eq("student_id", studentId).eq("kind", "arrival_enter");
+    const back = leg === "from_school" && s.boarded_at && s.status !== "onboard" ? "onboard" : "pending";
+    // The arrival latch stays: after a person corrects the GPS, the GPS doesn't mark this child again.
+    await set({ status: back, marked_by: back === "onboard" ? by : null, arrival_since: null, ...(back === "pending" ? { boarded_at: null } : {}), dropped_at: null });
+    await supa.from("geofence_event").upsert({ run_id: runId, student_id: studentId, kind: "arrival_enter", at }, { onConflict: "run_id,student_id,kind", ignoreDuplicates: true });
   } else return false;
   return true;
 }
 
 /**
- * End a run, and close the loop with every family whose child is still marked "on the bus":
- *  - going to school: the bus is at the school, so "llegó al colegio";
- *  - going home: nobody confirmed the drop-off. That is never left silent: the family is
- *    told to check (with the office's number) and the office gets an incident on Today.
+ * End a run, and close the loop with every family. Only a person's word counts as
+ * "got on" or "got home"; the GPS alone never does:
+ *  - to school, confirmed on the bus            → "llegó al colegio"
+ *  - to school, only the GPS                    → "the bus arrived; nobody confirmed"
+ *  - to school, never marked                    → the family and the office are told
+ *  - going home, still on the bus / never marked→ the family is asked to check, the office gets an incident
+ *  - going home, only the GPS says they got off → the office sees the names; the family was asked at the door
  */
 export async function endRun(
   run: { id: string; bus_id: string | null; route_id: string; leg: string },
-  driverId: string, c: Company,
+  driverId: string | null, c: Company,
 ) {
   const supa = db();
   const at = new Date().toISOString();
-  await supa.from("run").update({ status: "completed", ended_at: at }).eq("id", run.id);
+  // Only the call that really ends it goes on (a resent "end" would alert twice).
+  const { data: mine } = await supa.from("run").update({ status: "completed", ended_at: at }).eq("id", run.id).in("status", ["boarding", "active", "planned"]).select("id");
+  if (!mine?.length) return { unconfirmed: [] as string[] };
   if (run.bus_id) await supa.from("bus_position").update({ on_run: false }).eq("bus_id", run.bus_id).eq("run_id", run.id);
 
-  const { data: stops } = await supa.from("run_stop").select("student_id, status, student:student_id(name)").eq("run_id", run.id).eq("status", "onboard");
-  const onboard = (stops ?? []).map((s) => s.student_id);
-  if (!onboard.length) return { unconfirmed: [] as string[] };
+  const { data: rows } = await supa.from("run_stop").select("student_id, status, marked_by, boarded_at, student:student_id(name)").eq("run_id", run.id);
+  const stops = (rows ?? []).map((s) => ({ ...s, name: (s.student as unknown as { name: string } | null)?.name ?? "" }));
   const { data: route } = await supa.from("route").select("name, school:school_id(name)").eq("id", run.route_id).single();
   const schoolName = (route?.school as unknown as { name: string } | null)?.name ?? "el colegio";
   const routeName = route?.name ?? "";
+  const call = c.contact ? ` llama a ${c.name}: ${c.contact}.` : ` llama a ${c.name}.`;
+  const ids = (l: typeof stops) => l.map((s) => s.student_id);
+  const never = stops.filter((s) => s.status === "pending" || s.status === "approaching");
+  const onboard = stops.filter((s) => s.status === "onboard");
+  const notes: string[] = [];
+  const list = (l: typeof stops) => l.map((s) => s.name).filter(Boolean).join(", ");
 
   if (run.leg === "to_school") {
-    await alert("child_dropped", {
-      runId: run.id, studentIds: onboard,
+    const sure = onboard.filter((s) => s.marked_by !== "gps"), guess = onboard.filter((s) => s.marked_by === "gps");
+    if (sure.length) await alert("child_dropped", {
+      runId: run.id, studentIds: ids(sure),
       text: (n) => ({ title: `${n} llegó al colegio`, body: `El bus llegó a ${schoolName} a las ${hhmm(at, c.timezone)} (${routeName}).` }),
     });
-    return { unconfirmed: [] as string[] };
+    if (guess.length) await alert("child_dropped", {
+      runId: run.id, studentIds: ids(guess),
+      text: (n) => ({ title: "El bus llegó al colegio", body: `Llegó a ${schoolName} a las ${hhmm(at, c.timezone)}. El bus paró en casa de ${n}, pero nadie confirmó que subió. Si tienes dudas,${call}` }),
+    });
+    if (never.length) {
+      await alert("child_missed", {
+        runId: run.id, studentIds: ids(never),
+        text: (n) => ({ title: `No registramos a ${n} en el bus`, body: `El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar si ${n} subió. Si salió a tomar el bus,${call}` }),
+      });
+      notes.push(`Recorrido terminado sin marcar si subieron: ${list(never)}.`);
+    }
+  } else {
+    // "Couldn't leave them" and "skipped" got on and never got off: still on the bus.
+    const kept = stops.filter((s) => (s.status === "no_show" || s.status === "skipped") && s.boarded_at);
+    const open = [...onboard, ...never, ...kept];
+    if (open.length) {
+      await alert("incident", {
+        runId: run.id, studentIds: ids(open),
+        text: (n) => ({ title: `Confirma que ${n} llegó a casa`, body: `El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar que ${n} bajó del bus. Si no llegó,${call}` }),
+      });
+      notes.push(`Recorrido terminado sin confirmar la entrega de: ${list(open)}. Llama a las familias.`);
+    }
+    const guess = stops.filter((s) => s.status === "dropped" && s.marked_by === "gps");
+    if (guess.length) notes.push(`Entregados solo según el GPS, nadie lo confirmó: ${list(guess)}.`);
   }
+  if (notes.length) await supa.from("incident").insert({ run_id: run.id, driver_id: driverId, kind: "other", note: notes.join(" ") });
+  return { unconfirmed: notes };
+}
 
-  const names = (stops ?? []).map((s) => (s.student as unknown as { name: string } | null)?.name ?? "").filter(Boolean);
-  const call = c.contact ? ` Si no llegó, llama a ${c.name}: ${c.contact}.` : ` Si no llegó, llama a ${c.name}.`;
-  await alert("incident", {
-    runId: run.id, studentIds: onboard,
-    text: (n) => ({ title: `Confirma que ${n} llegó a casa`, body: `El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar que ${n} bajó del bus.${call}` }),
-  });
-  await supa.from("incident").insert({
-    run_id: run.id, driver_id: driverId, kind: "other",
-    note: `Recorrido terminado sin confirmar la entrega de: ${names.join(", ")}. Llama a las familias.`,
-  });
-  return { unconfirmed: names };
+/** The family answers "did they get home?" It's the best witness there is. */
+export async function familyConfirm(runId: string, studentId: string, arrived: boolean, c: Company) {
+  const supa = db();
+  const { data: s } = await supa.from("run_stop").select("id, status, boarded_at, dropped_at, marked_by, student:student_id(name), run:run_id(leg, service_date, driver_id)").eq("run_id", runId).eq("student_id", studentId).maybeSingle();
+  const run = s?.run as unknown as { leg: string; service_date: string; driver_id: string | null } | undefined;
+  if (!s || !run || run.leg !== "from_school" || run.service_date !== localNow(c.timezone).date) return false;
+  if (arrived) {
+    if (s.status === "dropped" && s.marked_by !== "gps") return true;
+    // "Couldn't leave them" counts too: the bus may have brought the child back later
+    if (!["dropped", "onboard", "pending", "approaching"].includes(s.status) && !s.boarded_at) return false;
+    await supa.from("run_stop").update({ status: "dropped", dropped_at: s.dropped_at ?? new Date().toISOString(), marked_by: "guardian" }).eq("id", s.id);
+    return true;
+  }
+  const name = (s.student as unknown as { name: string } | null)?.name ?? "";
+  if (s.status === "dropped") await supa.from("run_stop").update({ status: "onboard", dropped_at: null, marked_by: "guardian" }).eq("id", s.id);
+  const note = `La familia dice que ${name} NO ha llegado a casa. Llama ahora.`;
+  const { data: dup } = await supa.from("incident").select("id").eq("run_id", runId).eq("note", note).is("resolved_at", null).limit(1);
+  if (!dup?.length) await supa.from("incident").insert({ run_id: runId, driver_id: run.driver_id, kind: "other", note });
+  return true;
 }
 
 // ── The engine ─────────────────────────────────────────────────────────────
@@ -264,7 +342,9 @@ const etaSpeed = (kmh: number | null | undefined) => Math.min(60, Math.max(12, k
  */
 export async function ingest(run: { id: string; leg: string; bus_id: string | null; status: string }, fixes: Fix[], c: Company) {
   const supa = db();
-  const pts = fixes.filter((f) => Number.isFinite(f.at)).sort((a, b) => a.at - b.at).slice(-500);
+  // A phone with its clock ahead would freeze the bus in the future: never later than now.
+  const nowMs = Date.now();
+  const pts = fixes.filter((f) => Number.isFinite(f.at)).map((f) => ({ ...f, at: Math.min(f.at, nowMs) })).sort((a, b) => a.at - b.at).slice(-500);
   if (pts.length === 0) return { changed: [] as string[] };
   const kmh = (f: Fix) => (typeof f.speed === "number" && f.speed >= 0 ? f.speed * 3.6 : null);
 
@@ -284,7 +364,7 @@ export async function ingest(run: { id: string; leg: string; bus_id: string | nu
   }
   if (run.status !== "active") return { changed: [] };
 
-  // Stops still waiting for the bus
+  // Stops still waiting for the bus. A child a person marked is no longer the GPS's business.
   const waiting = run.leg === "to_school" ? ["pending", "approaching"] : ["onboard"];
   const { data: stops } = await supa.from("run_stop")
     .select("id, student_id, seq, status, approach_notified_at, arrival_since, closest_distance_m")
@@ -309,6 +389,7 @@ export async function ingest(run: { id: string; leg: string; bus_id: string | nu
     let approachFix: { f: Fix; min: number } | null = null;
 
     for (const f of pts) {
+      if (typeof f.accuracy === "number" && f.accuracy > 150) continue;   // could be anywhere
       const d = metres(f, home);
       closest = Math.min(closest, d);
       const etaMin = d / (etaSpeed(kmh(f)) / 3.6) / 60;
@@ -327,45 +408,41 @@ export async function ingest(run: { id: string; leg: string; bus_id: string | nu
 
     const patch: Record<string, unknown> = { closest_distance_m: Number.isFinite(closest) ? Math.round(closest) : null, arrival_since: since ? new Date(since).toISOString() : null };
 
-    if (approachFix && !arrivedAt) {
-      const { data: latch } = await supa.from("geofence_event")
-        .upsert({ run_id: run.id, student_id: s.student_id, kind: "approach_enter", geog: wkt(approachFix.f), distance_m: Math.round(metres(approachFix.f, home)), at: new Date(approachFix.f.at).toISOString() },
-          { onConflict: "run_id,student_id,kind", ignoreDuplicates: true })
-        .select("id");
-      if (latch?.length) {
-        patch.approach_notified_at = new Date().toISOString();
-        if (run.leg === "to_school") patch.status = "approaching";
-        const min = approachFix.min;
-        await alert("bus_approaching", {
-          runId: run.id, studentIds: [s.student_id],
-          text: (n) => run.leg === "to_school"
-            ? { title: "El bus está cerca", body: `Llega por ${n} en unos ${min} min: es hora de salir a la puerta.` }
-            : { title: `${n} está por llegar`, body: `El bus llega a casa en unos ${min} min.` },
-        });
-        changed.push(s.student_id);
-      }
+    let tell: (() => Promise<unknown>) | null = null;
+    const latch = async (kind: string, f: Fix) => (await supa.from("geofence_event")
+      .upsert({ run_id: run.id, student_id: s.student_id, kind, geog: wkt(f), distance_m: Math.round(metres(f, home)), at: new Date(f.at).toISOString() },
+        { onConflict: "run_id,student_id,kind", ignoreDuplicates: true })
+      .select("id")).data?.length;
+
+    if (approachFix && !arrivedAt && (await latch("approach_enter", approachFix.f))) {
+      patch.approach_notified_at = new Date().toISOString();
+      if (run.leg === "to_school") patch.status = "approaching";
+      const min = approachFix.min;
+      tell = () => alert("bus_approaching", {
+        runId: run.id, studentIds: [s.student_id],
+        text: (n) => run.leg === "to_school"
+          ? { title: "El bus está cerca", body: `Llega por ${n} en unos ${min} min: es hora de salir a la puerta.` }
+          : { title: `${n} está por llegar`, body: `El bus llega a casa en unos ${min} min.` },
+      });
     }
 
-    if (arrivedAt) {
-      const { data: latch } = await supa.from("geofence_event")
-        .upsert({ run_id: run.id, student_id: s.student_id, kind: "arrival_enter", geog: wkt(arrivedAt), distance_m: Math.round(metres(arrivedAt, home)), at: new Date(arrivedAt.at).toISOString() },
-          { onConflict: "run_id,student_id,kind", ignoreDuplicates: true })
-        .select("id");
-      if (latch?.length) {
-        const at = new Date(arrivedAt.at).toISOString();
-        Object.assign(patch, run.leg === "to_school"
-          ? { status: "onboard", boarded_at: at, boarded_geog: wkt(arrivedAt), marked_by: "gps", approach_notified_at: s.approach_notified_at ?? new Date().toISOString() }
-          : { status: "dropped", dropped_at: at, dropped_geog: wkt(arrivedAt), marked_by: "gps" });
-        await alert(run.leg === "to_school" ? "child_boarded" : "child_dropped", {
-          runId: run.id, studentIds: [s.student_id],
-          text: (n) => run.leg === "to_school"
-            ? { title: `${n} subió al bus`, body: `Recogimos a ${n} en casa a las ${hhmm(at, c.timezone)} (${routeName}).` }
-            : { title: `${n} llegó a casa`, body: `${n} bajó del bus a las ${hhmm(at, c.timezone)}.` },
-        });
-        changed.push(s.student_id);
-      }
+    if (arrivedAt && (await latch("arrival_enter", arrivedAt))) {
+      const at = new Date(arrivedAt.at).toISOString();
+      Object.assign(patch, run.leg === "to_school"
+        ? { status: "onboard", boarded_at: at, boarded_geog: wkt(arrivedAt), marked_by: "gps", approach_notified_at: s.approach_notified_at ?? new Date().toISOString() }
+        : { status: "dropped", dropped_at: at, dropped_geog: wkt(arrivedAt), marked_by: "gps" });
+      // The GPS knows where the bus stopped, not who got on or off: say exactly that.
+      const call = c.contact ? `llama a ${c.name}: ${c.contact}` : `llama a ${c.name}`;
+      tell = () => alert(run.leg === "to_school" ? "child_boarded" : "child_dropped", {
+        runId: run.id, studentIds: [s.student_id],
+        text: (n) => run.leg === "to_school"
+          ? { title: "El bus paró en tu casa", body: `Paró a las ${hhmm(at, c.timezone)} por ${n} (${routeName}). Te avisamos cuando confirmen que subió.` }
+          : { title: "El bus paró en tu casa", body: `Paró a las ${hhmm(at, c.timezone)} para dejar a ${n}. Si ${n} no está contigo, ${call}.` },
+      });
     }
-    await supa.from("run_stop").update(patch).eq("id", s.id);
+    // Someone may have marked this child while we were measuring: their word stands.
+    const { data: saved } = await supa.from("run_stop").update(patch).eq("id", s.id).eq("status", s.status).select("id");
+    if (saved?.length && tell) { await tell(); changed.push(s.student_id); }
   }
   return { changed };
 }

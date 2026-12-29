@@ -12,11 +12,11 @@ import { addTiles, esc, loadLeaflet } from "@/lib/leaflet";
 const TOKEN = "bt.family.token.v1";
 const SEEN = "bt.family.seen.v1";
 
-type Leg = { route: string; leg: string; leg_label: string; time: string | null; run_status: string | null; stop_status: string | null; absent: boolean; boarded_at: string | null; dropped_at: string | null };
+type Leg = { run_id: string | null; confirmed: boolean; route: string; leg: string; leg_label: string; time: string | null; run_status: string | null; stop_status: string | null; absent: boolean; boarded_at: string | null; dropped_at: string | null };
 type Child = { id: string; name: string; photo_url: string | null; school: string | null; notify: boolean; status: { kind: string; label: string }; legs: Leg[]; watch_runs: string[] };
 type Home = { company: { name: string; contact: string | null }; parent: { name: string; phone: string | null; email: string | null }; today: string; children: Child[] };
 type Alert = { id: string; kind: string; title: string; body: string; created_at: string; student_id: string | null };
-type LiveRun = { run_id: string; route: string; leg: string; leg_label: string; status: string; plate: string | null; driver: string | null; bus: { lat: number; lng: number; updated_at: string; fresh: boolean } | null; riding: boolean; stop: { status: string; lat?: number; lng?: number } | null; eta_min: number | null; distance_m: number | null; school: { lat: number; lng: number } | null };
+type LiveRun = { run_id: string; route: string; leg: string; leg_label: string; status: string; plate: string | null; driver: string | null; bus: { lat: number; lng: number; updated_at: string; fresh: boolean } | null; riding: boolean; stop: { status: string; confirmed?: boolean; lat?: number; lng?: number } | null; eta_min: number | null; distance_m: number | null; school: { lat: number; lng: number } | null };
 
 class ApiErr extends Error { constructor(public code: string, msg: string) { super(msg); } }
 
@@ -176,6 +176,10 @@ function Gate({ code, onToken }: { code: string | null; onToken: (t: string) => 
 
 // ── Live map ───────────────────────────────────────────────────────────────
 
+/** The GPS alone says where the bus stopped, never that the child got on or arrived. */
+const stopWord = (r: LiveRun) => r.stop && !r.stop.confirmed && r.stop.status === (r.leg === "to_school" ? "onboard" : "dropped")
+  ? "El bus paró en casa" : STOP_WORD[r.stop?.status ?? ""] ?? "En ruta";
+
 function LiveMap({ run }: { run: LiveRun }) {
   const el = useRef<HTMLDivElement>(null);
   const m = useRef<any>(null);
@@ -257,13 +261,13 @@ function LiveView({ child, token, onClose }: { child: Child; token: string; onCl
           <LiveMap run={run} />
           <div className="fm-eta">
             {!run.bus ? (
-              <><strong>Esperando la señal del bus…</strong><span>El conductor ya empezó; la ubicación llega en segundos.</span></>
+              <><strong>{run.riding && run.stop ? stopWord(run) : "Bus en ruta"}</strong><span>Este bus no está mostrando su ubicación. Te avisamos de cada cambio.</span></>
             ) : !run.bus.fresh ? (
               <><strong>Actualizando…</strong><span>Última ubicación {ago(run.bus.updated_at)}. Puede ser una zona sin señal.</span></>
             ) : run.eta_min != null ? (
               <><div className="fm-eta-num">{run.eta_min}<small> min</small></div><span>{run.leg === "to_school" ? "para llegar a tu casa" : `para que ${first(child.name)} llegue a casa`} · {run.distance_m! < 1000 ? `${run.distance_m} m` : `${(run.distance_m! / 1000).toFixed(1)} km`}</span></>
             ) : run.riding && run.stop ? (
-              <><strong>{STOP_WORD[run.stop.status] ?? "En ruta"}</strong><span>{run.status === "boarding" ? "Subiendo al bus en el colegio." : run.leg === "to_school" && run.stop.status === "onboard" ? "Rumbo al colegio." : "Te avisamos de cada cambio."}</span></>
+              <><strong>{stopWord(run)}</strong><span>{run.status === "boarding" ? "Subiendo al bus en el colegio." : run.leg === "to_school" && run.stop.status === "onboard" && run.stop.confirmed ? "Rumbo al colegio." : "Te avisamos de cada cambio."}</span></>
             ) : (
               <><strong>Bus en ruta</strong><span>Hoy {first(child.name)} no viaja en este recorrido; ves el bus porque es una de sus rutas.</span></>
             )}
@@ -276,6 +280,77 @@ function LiveView({ child, token, onClose }: { child: Child; token: string; onCl
         </>
       )}
     </div>
+  );
+}
+
+// ── Alerts with the page closed ────────────────────────────────────────────
+
+type PushState = "loading" | "on" | "off" | "blocked" | "install" | "https" | "no";
+
+/** What this phone can do about alerts with the page closed, and the switch for it. */
+function usePush(token: string) {
+  const [state, setState] = useState<PushState>("loading");
+  useEffect(() => {
+    (async () => {
+      if (!window.isSecureContext) return setState("https");
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        // iPhones allow it only for pages added to the home screen
+        return setState(/iPhone|iPad/.test(navigator.userAgent) ? "install" : "no");
+      }
+      if (Notification.permission === "denied") return setState("blocked");
+      const reg = await navigator.serviceWorker.register("/avisos-sw.js", { scope: "/familia" });
+      const sub = await reg.pushManager.getSubscription();
+      if (sub && Notification.permission === "granted") {
+        // Tell the server again: another parent may have used this browser before
+        const j = sub.toJSON();
+        await api("push_on", { token, body: { endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth } });
+        return setState("on");
+      }
+      setState("off");
+    })().catch(() => setState("off"));
+  }, [token]);
+  const turnOn = async () => {
+    if ((await Notification.requestPermission()) !== "granted") { setState("blocked"); throw new Error("El navegador no dio permiso para los avisos."); }
+    const { key } = await api("push_key", { token });
+    const reg = await navigator.serviceWorker.ready;
+    const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    await (await reg.pushManager.getSubscription())?.unsubscribe();
+    const j = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })).toJSON();
+    await api("push_on", { token, body: { endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth } });
+    setState("on");
+  };
+  const turnOff = async () => {
+    await api("push_off", { token, body: {} });
+    const reg = await navigator.serviceWorker.getRegistration("/familia");
+    await (await reg?.pushManager.getSubscription())?.unsubscribe();
+    setState("off");
+  };
+  return { state, turnOn, turnOff };
+}
+
+function PushCard({ push, say }: { push: ReturnType<typeof usePush>; say: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (push.state === "loading" || push.state === "on") return null;
+  const text: Record<string, [string, string]> = {
+    off: ["Recibe los avisos con el teléfono guardado", "Cuando el bus esté cerca, al subir y al llegar, aunque esta página esté cerrada."],
+    blocked: ["Los avisos están bloqueados en este navegador", "Ábrelos en los ajustes del sitio (el candado junto a la dirección) y vuelve a entrar."],
+    install: ["En iPhone, primero agrega esta página al inicio", "Toca Compartir y luego “Agregar a inicio”. Ábrela desde ahí para activar los avisos."],
+    https: ["Con esta página cerrada no te llegan avisos", "La empresa todavía no activa la conexión segura (https). Deja la página abierta mientras esperas el bus."],
+    no: ["Este navegador no puede avisarte con la página cerrada", "Ábrela en Chrome, Firefox o Edge, o deja la página abierta mientras esperas el bus."],
+  };
+  const [title, sub] = text[push.state];
+  return (
+    <section className="fm-push" aria-label="Avisos con la página cerrada">
+      <Icon name="bell" size={20} />
+      <div><strong>{title}</strong><p>{sub}</p>{error && <p role="alert" style={{ color: "#9b2c2c" }}>{error}</p>}
+        {push.state === "off" && <button className="fm-btn" disabled={busy} onClick={async () => {
+          setBusy(true); setError(null);
+          try { await push.turnOn(); say("Avisos activados en este teléfono."); } catch (e: any) { setError(e.message || "No se pudo activar. Inténtalo de nuevo."); }
+          setBusy(false);
+        }}>{busy ? "Activando…" : "Activar avisos"}</button>}
+      </div>
+    </section>
   );
 }
 
@@ -376,7 +451,7 @@ function HistorySheet({ child, token, onClose }: { child: Child; token: string; 
             {d.history.map((h: any, i: number) => (
               <div key={i} className="fm-line">
                 <span><strong>{new Date(`${h.date}T12:00:00Z`).toLocaleDateString("es-EC", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</strong> · {h.leg_label}</span>
-                <span className={`fm-tag ${h.status === "onboard" && h.leg === "from_school" && h.run_status === "completed" ? "no_show" : h.status}`}>{h.status === "onboard" && h.leg === "to_school" ? `Subió ${hm(h.boarded_at)}` : h.status === "onboard" ? (h.run_status === "completed" ? "Entrega sin confirmar" : `Subió ${hm(h.boarded_at)}`) : h.status === "dropped" ? `Llegó ${hm(h.dropped_at)}` : STOP_WORD[h.status] ?? h.status}</span>
+                <span className={`fm-tag ${h.status === "onboard" && h.leg === "from_school" && h.run_status === "completed" ? "no_show" : ["dropped", "onboard"].includes(h.status) && h.by === "gps" ? "approaching" : h.status}`}>{(h.status === "dropped" || (h.status === "onboard" && h.leg === "to_school")) && h.by === "gps" ? `Paró en casa ${hm(h.dropped_at ?? h.boarded_at)}` : h.status === "onboard" && h.leg === "to_school" ? `Subió ${hm(h.boarded_at)}` : h.status === "onboard" ? (h.run_status === "completed" ? "Entrega sin confirmar" : `Subió ${hm(h.boarded_at)}`) : h.status === "dropped" ? `Llegó ${hm(h.dropped_at)}` : STOP_WORD[h.status] ?? h.status}</span>
               </div>
             ))}
           </div>
@@ -386,7 +461,7 @@ function HistorySheet({ child, token, onClose }: { child: Child; token: string; 
   );
 }
 
-function ProfileSheet({ home, token, onClose, onSaved, onLogout }: { home: Home; token: string; onClose: () => void; onSaved: (h: Home, msg: string) => void; onLogout: () => void }) {
+function ProfileSheet({ push, home, token, onClose, onSaved, onLogout }: { push: ReturnType<typeof usePush>; home: Home; token: string; onClose: () => void; onSaved: (h: Home, msg: string) => void; onLogout: () => void }) {
   const [name, setName] = useState(home.parent.name);
   const [phone, setPhone] = useState(home.parent.phone ?? "");
   const [busy, setBusy] = useState(false);
@@ -405,6 +480,12 @@ function ProfileSheet({ home, token, onClose, onSaved, onLogout }: { home: Home;
             <input type="checkbox" className="fm-switch" checked={c.notify} onChange={async (e) => onSaved(await api("notify", { token, body: { student_id: c.id, on: e.target.checked } }), e.target.checked ? `Recibirás los avisos de ${first(c.name)}.` : `Ya no recibirás avisos de ${first(c.name)}.`)} />
           </label>
         ))}
+        {(push.state === "on" || push.state === "off") && (
+          <label className="fm-line"><span>Avisos en este teléfono con la página cerrada</span>
+            <input type="checkbox" className="fm-switch" checked={push.state === "on"} onChange={(e) => { (e.target.checked ? push.turnOn() : push.turnOff()).catch(() => {}); }} />
+          </label>
+        )}
+        <p className="fm-small">Aunque apagues los avisos de un niño, si algo no cuadra alguien de la familia siempre lo recibe.</p>
         <p className="fm-small">Los cambios de dirección o de notas médicas los hace la empresa: {home.company.contact ?? "llámales"}.</p>
       </div>
       <button className="fm-btn danger" onClick={onLogout} style={{ marginTop: 10 }}><Icon name="logout" size={17} /> Salir de este navegador</button>
@@ -414,9 +495,48 @@ function ProfileSheet({ home, token, onClose, onSaved, onLogout }: { home: Home;
 
 // ── Home ───────────────────────────────────────────────────────────────────
 
-function ChildCard({ c, onLive, onAbsence, onHistory, idx, company }: { c: Child; idx: number; onLive: () => void; onAbsence: () => void; onHistory: () => void; company: Home["company"] }) {
+/** The bus stopped at home but nobody said the child got off: only the family can tell. */
+function ArrivedAsk({ c, leg, token, company, onAnswer }: { c: Child; leg: Leg; token: string; company: Home["company"]; onAnswer: (h: Home, m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [alarm, setAlarm] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const n = first(c.name), tel = company.contact?.replace(/[^\d+]/g, "");
+  const answer = async (arrived: boolean) => {
+    setBusy(true); setError(null);
+    // The phone numbers come first: they must not wait for the network
+    if (!arrived) setAlarm(true);
+    try {
+      const h = await api<Home>("confirm", { token, body: { student_id: c.id, run_id: leg.run_id, arrived } });
+      if (arrived) onAnswer(h, `Gracias: ${n} está en casa.`); else setSent(true);
+    } catch (e: any) { setError(e.message); }
+    setBusy(false);
+  };
+  if (alarm) return (
+    <div className="fm-ask stop" role="alert">
+      <strong>Llama ahora a la oficina.</strong>
+      <p>{sent ? "Tu aviso ya les llegó." : error ? "Tu aviso no salió: no hay conexión." : "Enviando tu aviso…"}</p>
+      {tel ? <a className="fm-btn urgent" href={`tel:${tel}`}><Icon name="phone" size={17} /> Llamar · {company.contact}</a> : <p>Llama a {company.name}.</p>}
+      <a className="fm-btn ghost" href="tel:911">Emergencia: 911</a>
+    </div>
+  );
+  return (
+    <div className="fm-ask">
+      <strong>¿{n} ya está en casa?</strong>
+      {error && <p role="alert" style={{ color: "#9b2c2c" }}>{error}</p>}
+      <div className="fm-actions-row">
+        <button className="fm-btn go" disabled={busy} onClick={() => answer(true)}><Icon name="check" size={17} stroke={2.6} /> Sí, llegó</button>
+        <button className="fm-btn danger" disabled={busy} onClick={() => answer(false)}>No ha llegado</button>
+      </div>
+    </div>
+  );
+}
+
+function ChildCard({ c, token, onAnswer, onLive, onAbsence, onHistory, idx, company }: { c: Child; token: string; onAnswer: (h: Home, m: string) => void; idx: number; onLive: () => void; onAbsence: () => void; onHistory: () => void; company: Home["company"] }) {
   // Something is wrong (didn't board, drop-off not confirmed): calling comes first.
   const tel = c.status.kind === "missed" ? company.contact?.replace(/[^\d+]/g, "") : null;
+  const ask = c.legs.find((l) => l.leg === "from_school" && l.run_id && !l.absent
+    && ((l.stop_status === "dropped" && !l.confirmed) || (l.run_status === "completed" && (["onboard", "pending", "approaching"].includes(l.stop_status ?? "") || (["no_show", "skipped"].includes(l.stop_status ?? "") && l.boarded_at)))));
   const live = c.legs.some((l) => l.run_status === "active" || l.run_status === "boarding") || c.watch_runs.length > 0;
   return (
     <article className="fm-card fm-in" style={{ animationDelay: `${idx * 60}ms` }}>
@@ -432,14 +552,15 @@ function ChildCard({ c, onLive, onAbsence, onHistory, idx, company }: { c: Child
         <span>{c.status.label}</span>
         {c.status.kind === "near" && <span className="fm-pulse" aria-hidden />}
       </div>
+      {ask && <ArrivedAsk c={c} leg={ask} token={token} company={company} onAnswer={onAnswer} />}
       {c.legs.length > 0 && (
         <ol className="fm-legs">
           {c.legs.map((l, i) => (
             <li key={i} className={l.absent ? "off" : ""}>
               <span className="fm-time">{l.time ?? "—"}</span>
               <span className="fm-leg">{l.leg_label}<small>{l.route}</small></span>
-              <span className={`fm-tag ${l.leg === "from_school" && l.stop_status === "onboard" && l.run_status === "completed" ? "no_show" : l.stop_status ?? (l.run_status ?? "")}`}>
-                {l.absent ? "No viaja" : l.stop_status === "onboard" && l.leg === "to_school" && l.run_status === "completed" ? "Llegó" : l.stop_status === "onboard" && l.run_status === "completed" ? "Sin confirmar" : l.stop_status ? STOP_WORD[l.stop_status] : l.run_status === "completed" ? "Terminó" : l.run_status ? "En ruta" : "Pendiente"}
+              <span className={`fm-tag ${l.leg === "from_school" && l.stop_status === "onboard" && l.run_status === "completed" ? "no_show" : l.stop_status === "dropped" && !l.confirmed ? "approaching" : l.stop_status ?? (l.run_status ?? "")}`}>
+                {l.absent ? "No viaja" : l.leg === "to_school" && l.run_status === "completed" && (["pending", "approaching"].includes(l.stop_status ?? "") || (l.stop_status === "onboard" && !l.confirmed)) ? "Sin confirmar" : (l.stop_status === "dropped" || l.stop_status === "onboard") && !l.confirmed ? "Paró en casa" : l.stop_status === "onboard" && l.leg === "to_school" && l.run_status === "completed" ? "Llegó" : l.stop_status === "onboard" && l.run_status === "completed" ? "Sin confirmar" : l.stop_status ? STOP_WORD[l.stop_status] : l.run_status === "completed" ? "Terminó" : l.run_status ? "En ruta" : "Pendiente"}
               </span>
             </li>
           ))}
@@ -467,6 +588,7 @@ function App({ token, onLogout }: { token: string; onLogout: () => void }) {
   const [seen, setSeen] = useState<string>(() => (typeof window !== "undefined" && localStorage.getItem(SEEN)) || "");
   const lastAlert = useRef<string | null>(null);
 
+  const push = usePush(token);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); };
 
   const load = useCallback(async () => {
@@ -527,12 +649,14 @@ function App({ token, onLogout }: { token: string; onLogout: () => void }) {
       )}
       {error && <div className="fm-note" role="status" style={{ margin: "12px 18px 0" }}>Sin conexión: mostramos lo último que vimos. {error}</div>}
 
+      {home.children.length > 0 && <PushCard push={push} say={say} />}
+
       <section className="fm-list">
         {home.children.length === 0 && (
           <div className="fm-empty"><div className="fm-tile"><Icon name="student" size={26} /></div><strong>Aún no hay niños en tu cuenta</strong><span>Pide a {home.company.name} que te asigne a tus hijos{home.company.contact ? ` (${home.company.contact})` : ""}.</span></div>
         )}
         {home.children.map((c, i) => (
-          <ChildCard key={c.id} c={c} idx={i} company={home.company}
+          <ChildCard key={c.id} c={c} idx={i} company={home.company} token={token} onAnswer={(h, m) => { setHome(h); say(m); }}
             onLive={() => setView({ kind: "live", child: c })}
             onAbsence={() => setView({ kind: "absence", child: c })}
             onHistory={() => setView({ kind: "history", child: c })} />
@@ -557,7 +681,7 @@ function App({ token, onLogout }: { token: string; onLogout: () => void }) {
 
       {view?.kind === "absence" && view.child && <AbsenceSheet child={view.child} today={home.today} token={token} onClose={() => setView(null)} onDone={(m) => { say(m); load(); }} />}
       {view?.kind === "history" && view.child && <HistorySheet child={view.child} token={token} onClose={() => setView(null)} />}
-      {view?.kind === "profile" && <ProfileSheet home={home} token={token} onClose={() => setView(null)} onSaved={(h, m) => { setHome((x) => ({ ...x!, ...h })); say(m); }} onLogout={async () => { await api("logout", { token, body: {} }).catch(() => {}); onLogout(); }} />}
+      {view?.kind === "profile" && <ProfileSheet push={push} home={home} token={token} onClose={() => setView(null)} onSaved={(h, m) => { setHome((x) => ({ ...x!, ...h })); say(m); }} onLogout={async () => { await api("logout", { token, body: {} }).catch(() => {}); onLogout(); }} />}
 
       {toast && <div className="fm-toast" role="status" aria-live="polite"><Icon name="check" size={16} stroke={2.4} /> {toast}</div>}
     </main>

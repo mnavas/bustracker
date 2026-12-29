@@ -10,9 +10,12 @@ import os
 import platform
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -242,13 +245,20 @@ def _print_urls(app_url=None):
         ips = get_local_ips()
         app_url = f"http://{ips[0]}:{web_port}" if ips else None
     print()
+    domain = _read_env_value("SITE_DOMAIN")
+    if domain:
+        print("  From anywhere:     " + bold(cyan(f"https://{domain}/dashboard")) + "   company dashboard")
+        print("                     " + cyan(f"https://{domain}") + "   the server address the driver and parent apps use")
+        print("  Database admin:    " + cyan(f"http://localhost:{studio_port}") + dim("   only on this computer"))
+        print()
+        return
     print("  On this computer:  " + bold(cyan(f"http://localhost:{web_port}/dashboard")) + "   company dashboard")
     if app_url and "localhost" not in app_url:
         print("  On your network:   " + bold(cyan(app_url.rstrip("/") + "/dashboard")) + "   from another computer or tablet")
         print("                     " + cyan(app_url) + "   the server address the driver and parent apps use")
     else:
         print("  On your network:   " + yellow("not set") + f" — run {bold(_cmd() + ' hostname')}")
-    print("  Database admin:    " + cyan(f"http://localhost:{studio_port}") + dim("   keep private"))
+    print("  Database admin:    " + cyan(f"http://localhost:{studio_port}") + dim("   only on this computer"))
     print()
 
 def _read_env_value(key: str) -> str:
@@ -336,11 +346,16 @@ def _company_seed_sql() -> str:
     )
 
 
-def _psql(sql: str, check=True):
-    subprocess.run(
-        "docker compose exec -T db bash -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -d postgres'",
-        input=sql.encode(), shell=True, check=check, cwd=HERE,
-    )
+def _psql(sql, check=True):
+    """Runs SQL as the database owner; returns what it printed."""
+    r = subprocess.run(
+        ["docker", "compose", "exec", "-T", "-e", "PGOPTIONS=--client-min-messages=warning", "db",
+         "psql", "-qtAX", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+        input=sql if isinstance(sql, bytes) else sql.encode(), cwd=HERE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if check and r.returncode != 0:
+        raise RuntimeError(r.stderr.decode(errors="replace").strip()[-600:])
+    return r.stdout.decode(errors="replace").strip()
 
 
 def cmd_seed():
@@ -361,14 +376,14 @@ grant usage on schema storage to anon, authenticated, service_role;
 grant all on all tables in schema storage to anon, authenticated, service_role;
 grant all on all sequences in schema storage to anon, authenticated, service_role;
 insert into storage.buckets (id, name, public) values ('media','media',true) on conflict (id) do nothing;
-do $$ begin
-  if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='bt_media_read') then
-    create policy bt_media_read on storage.objects for select using (bucket_id='media');
-  end if;
-  if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='bt_media_write') then
-    create policy bt_media_write on storage.objects for all to authenticated, service_role using (bucket_id='media') with check (bucket_id='media');
-  end if;
-end $$;
+drop policy if exists bt_media_read on storage.objects;
+drop policy if exists bt_media_write on storage.objects;
+drop policy if exists bt_media_admin on storage.objects;
+-- Only the office may list or change files. A parent also signs in, so "authenticated"
+-- is not enough: the account must be an admin (same rule as lib/auth.ts).
+create policy bt_media_admin on storage.objects for all to authenticated
+  using (bucket_id='media' and auth.jwt()->'app_metadata'->>'role' = 'admin')
+  with check (bucket_id='media' and auth.jwt()->'app_metadata'->>'role' = 'admin');
 """
 
 
@@ -476,21 +491,8 @@ def cmd_install():
     if ask_yes("Configure email now?", default=False):
         smtp = _ask_smtp(admin_email)
 
-    # Optional: push credentials (sender lands in v0.3 — paths are recorded now).
-    push = {}
     print()
-    step(6, "Push notifications — optional")
-    print(f"  {dim('Parent alerts when the app is closed (FCM/APNs). Paths are recorded; the')}")
-    print(f"  {dim('sender ships in v0.3. Keep credential files under secrets/ (gitignored).')}")
-    if ask_yes("Record push credentials now?", default=False):
-        push["PUSH_FCM_CREDENTIALS_FILE"] = ask("FCM service-account JSON path", default="secrets/fcm-service-account.json")
-        push["PUSH_APNS_KEY_FILE"] = ask("APNs .p8 key path", default="secrets/apns-key.p8")
-        push["PUSH_APNS_KEY_ID"] = ask("APNs key ID")
-        push["PUSH_APNS_TEAM_ID"] = ask("APNs team ID")
-        push["PUSH_APNS_BUNDLE_ID"] = ask("App bundle ID")
-
-    print()
-    step(7, "Generating secrets…")
+    step(6, "Generating secrets…")
     postgres_password = secrets.token_urlsafe(20)
     jwt_secret        = secrets.token_hex(32)
     internal_secret   = secrets.token_urlsafe(20)
@@ -521,8 +523,6 @@ def cmd_install():
         for k, v in smtp.items():
             env_content = _set_env(env_content, k, v)
         env_content = _set_env(env_content, "GOTRUE_AUTOCONFIRM", "false")
-    for k, v in push.items():
-        env_content = _set_env(env_content, k, v)
 
     if not env_content.endswith("\n"):
         env_content += "\n"
@@ -546,11 +546,11 @@ def cmd_install():
         )
         ok("docker/kong.yml written.")
 
-    step(8, "Building and starting BusTracker…")
+    step(7, "Building and starting BusTracker…")
     print(f"  {dim('First run downloads images and builds the app — a few minutes.')}")
     run("docker compose up -d --build")
 
-    step(9, "Initializing database…")
+    step(8, "Initializing database…")
     _wait_for_supabase()
     db_ok = True
     try:
@@ -563,7 +563,7 @@ def cmd_install():
     # Storage setup (bucket + policies live outside migrations — see _storage_setup).
     _storage_setup(check_fail=False)
 
-    step(10, "Creating admin account…")
+    step(9, "Creating admin account…")
     admin_ok = True
     try:
         _create_admin(admin_email, admin_password, service_key, f"http://localhost:{api_port}")
@@ -646,6 +646,7 @@ def _apply_migrations():
     From 0011 on, every migration is written to be safe to run again, so each
     update re-applies them all; 0000-0010 (the original schema) are skipped.
     """
+    failed = []
     for f in sorted((HERE / "supabase" / "migrations").glob("*.sql")):
         if f.name[:4] < "0011":
             continue
@@ -657,17 +658,30 @@ def _apply_migrations():
             )
             ok(f"Database: {f.name}")
         except subprocess.CalledProcessError:
-            warn(f"Could not apply {f.name}. Run {bold(_cmd() + ' logs db')} to see why.")
+            failed.append(f.name)
+            err(f"Could not apply {f.name}. Run {bold(_cmd() + ' logs db')} to see why.")
     # PostgREST caches the schema: refresh it so new tables/functions are visible
     run("docker compose restart rest", check=False)
+    return failed
 
 
 def cmd_update():
     print(f"\n{bold('BusTracker — Update')}\n")
     step(1, "Checking Git…")
     ensure_git()
-    step(2, "Pulling latest version…")
+    step(2, "Saving a copy of your data, then pulling the latest version…")
+    try:
+        ok(f"Backup: backups/{_backup('_before-update').name}")
+    except (RuntimeError, OSError) as e:
+        warn(f"No backup was made ({e}).")
+        if not ask_yes("Update anyway?", default=False):
+            return
     run("git pull origin main")
+    # The rest runs from the file just downloaded: this process still holds the old one
+    sys.exit(subprocess.run([sys.executable, str(HERE / "bustracker.py"), "_finish-update"], cwd=HERE).returncode)
+
+
+def _finish_update():
     step(3, "Rebuilding app image…")
     run("docker compose build bustracker")
     step(4, "Restarting…")
@@ -678,8 +692,13 @@ def cmd_update():
     step(5, "Updating the database…")
     _fill_env_defaults()
     _wait_for_supabase()
-    _apply_migrations()
+    _storage_setup(check_fail=False)
+    failed = _apply_migrations()
     print()
+    if failed:
+        err(bold("The new version is running, but the database is not up to date."))
+        print("  Your data is untouched. Fix the message above and run " + bold(f"{_cmd()} update") + " again.")
+        sys.exit(1)
     ok(bold("BusTracker updated and restarted."))
     _print_urls(_read_env_value("NEXT_PUBLIC_APP_URL"))
 
@@ -698,6 +717,57 @@ def _fill_env_defaults():
         env.write_text(text + f"\n# --- Network address (added by ./bustracker update) ---\nHOST_LAN_IP={host}\n")
         ok(f"Saved the network address ({host}) for the startup links.")
         run("docker compose up -d bustracker")
+
+
+def cmd_https():
+    """Serve everything at https://<domain>, or go back to the local network."""
+    _check_installed()
+    arg = sys.argv[2].strip().lower() if len(sys.argv) > 2 else ""
+    if not arg:
+        err("Usage: bustracker https <domain>     for example: bustracker https buses.example.com")
+        print("  To go back to the local network: " + bold(f"{_cmd()} https off"))
+        sys.exit(1)
+    env = _env_file()
+    text = env.read_text()
+    if arg == "off":
+        ips = get_local_ips()
+        host = _read_env_value("HOST_LAN_IP") or (ips[0] if ips else "localhost")
+        app_url = f"http://{host}:{_read_env_value('WEB_PORT') or '3000'}"
+        api_url = f"http://{host}:{_read_env_value('API_PORT') or '8000'}"
+        extra = {"SITE_DOMAIN": "", "COMPOSE_PROFILES": "", "BIND_ADDR": "0.0.0.0", "KONG_TRUSTED_IPS": "127.0.0.1"}
+        run("docker compose --profile https rm -sf caddy", check=False)
+    else:
+        domain = re.sub(r"^https?://", "", arg).rstrip("/")
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", domain) or re.fullmatch(r"[\d.]+", domain):
+            err(f"{domain} is not a domain name. A certificate needs one, such as buses.example.com")
+            sys.exit(1)
+        try:
+            info(f"{domain} points to {socket.gethostbyname(domain)}. It must be this server's public address.")
+        except OSError:
+            warn(f"{domain} doesn't point anywhere yet. Create its DNS record first, or there will be no certificate.")
+            if not ask_yes("Continue anyway?", default=False):
+                return
+        if not _read_env_value("SITE_DOMAIN"):
+            busy = [p for p in (80, 443) if not port_free(p)]
+            if busy:
+                err(f"Another program uses port {' and '.join(map(str, busy))}. HTTPS needs 80 and 443 free.")
+                sys.exit(1)
+        app_url = api_url = f"https://{domain}"
+        # Only the web server with the certificate answers outside this computer
+        extra = {"SITE_DOMAIN": domain, "COMPOSE_PROFILES": "https", "BIND_ADDR": "127.0.0.1",
+                 "KONG_TRUSTED_IPS": "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"}
+    warn("Phones that are already connected use the old address: give each one a new code afterwards.")
+    if not ask_yes(f"Change the address to {app_url}?", default=True):
+        info("Nothing was changed.")
+        return
+    for k, v in {"NEXT_PUBLIC_APP_URL": app_url, "SITE_URL": app_url, "NEXT_PUBLIC_SUPABASE_URL": api_url, **extra}.items():
+        text = _set_env(text, k, v)
+    env.write_text(text)
+    os.chmod(env, 0o600)
+    info("Rebuilding with the new address (a few minutes)…")
+    run("docker compose up -d --build")
+    ok(bold(f"BusTracker is at {app_url}"))
+    _print_urls(app_url)
 
 
 def _ask_smtp(default_from: str) -> dict:
@@ -745,43 +815,214 @@ def cmd_hostname():
     print()
 
 
-def cmd_backup():
-    _check_installed()
-    timestamp = time.strftime("%Y%m%d_%H%M%S")
+_AUTH_TABLES    = ("auth.users", "auth.identities")
+_STORAGE_TABLES = ("storage.buckets", "storage.objects")
+
+
+def _backup(label=""):
+    """Writes backups/bustracker_<time>.tar.gz with the database and every photo."""
     backup_dir = HERE / "backups"
     backup_dir.mkdir(exist_ok=True)
-    out_file = backup_dir / f"bustracker_db_{timestamp}.sql"
-    info(f"Backing up database to {dim(str(out_file))}…")
-    run(
-        f'docker compose exec -T db bash -c "PGPASSWORD=$POSTGRES_PASSWORD pg_dump -U postgres -d postgres" > "{out_file}"',
-        check=False,
-    )
-    if out_file.exists() and out_file.stat().st_size > 0:
-        ok(f"Backup saved: {bold(out_file.name)}")
-    else:
-        err("Backup failed or produced an empty file.")
-        if out_file.exists():
-            out_file.unlink()
+    out = backup_dir / f"bustracker_{time.strftime('%Y%m%d_%H%M%S')}{label}.tar.gz"
+    tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=backup_dir))
+    try:
+        dump, files = tmp / "database.sql", tmp / "files.tar"
+        with open(dump, "wb") as f:
+            r = subprocess.run(["docker", "compose", "exec", "-T", "db", "pg_dump", "-U", "postgres", "-d", "postgres",
+                                "-n", "public", "-n", "auth", "-n", "storage"],
+                               cwd=HERE, stdout=f, stderr=subprocess.PIPE)
+        # pg_dump writes this line last: without it the file is cut short
+        with open(dump, "rb") as f:
+            f.seek(max(0, dump.stat().st_size - 400))
+            whole = b"PostgreSQL database dump complete" in f.read()
+        if r.returncode != 0 or not whole:
+            raise RuntimeError("the database could not be read. Is BusTracker running?\n  "
+                               + r.stderr.decode(errors="replace").strip()[-300:])
+        with open(files, "wb") as f:
+            r = subprocess.run(["docker", "compose", "exec", "-T", "storage", "tar", "-C", "/var/lib/storage", "-cf", "-", "."],
+                               cwd=HERE, stdout=f, stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            raise RuntimeError("the photos could not be read: " + r.stderr.decode(errors="replace").strip()[-300:])
+        with tarfile.open(tmp / "all.tar.gz", "w:gz") as t:
+            t.add(dump, "database.sql")
+            t.add(files, "files.tar")
+        try:
+            os.chmod(tmp / "all.tar.gz", 0o600)   # it holds children's data and accounts
+        except OSError:
+            pass
+        os.replace(tmp / "all.tar.gz", out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
+def cmd_backup():
+    _check_installed()
+    info("Saving the database and the photos…")
+    try:
+        out = _backup()
+    except (RuntimeError, OSError) as e:
+        err(f"Backup failed: {e}")
         sys.exit(1)
+    ok(f"Backup saved: {bold('backups/' + out.name)}  ({out.stat().st_size / 1e6:.1f} MB)")
+    print(dim("  Copy it to a USB drive or another computer: a backup on this disk is lost with it."))
+
+
+def _copy_blocks(dump):
+    """Yields (table, columns, start, end) for every COPY block of a pg_dump file."""
+    head = re.compile(rb'^COPY ([a-z_]+\.[a-z_0-9]+) \((.*)\) FROM stdin;$')
+    with open(dump, "rb") as f:
+        while True:
+            line = f.readline()
+            if not line:
+                return
+            m = head.match(line.rstrip(b"\r\n"))
+            if not m:
+                continue
+            start = f.tell()
+            while True:
+                pos = f.tell()
+                row = f.readline()
+                if not row:
+                    raise RuntimeError("this backup is cut short; use another one")
+                if row.rstrip(b"\r\n") == b"\\.":
+                    break
+            yield m.group(1).decode(), m.group(2).decode(), start, pos
+
+
+def _restore_sql(dump, with_files, out):
+    """Writes one transaction to `out` that swaps today's data for the backup's.
+
+    Only the rows are taken from the dump, never its CREATE statements: those fail on
+    a database that already has the tables, which is why restoring used to change
+    nothing. It also lets a backup from an older version go into a newer one.
+    """
+    # Not the tables an extension brings (PostGIS): they aren't the company's data
+    live = set(_psql("select 'public.'||c.relname from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' "
+                     "and not exists (select 1 from pg_depend d where d.objid=c.oid and d.deptype='e')").split())
+    columns = {}
+    for row in _psql("select table_schema||'.'||table_name||'|'||column_name from information_schema.columns "
+                     "where table_schema in ('public','auth','storage') and is_generated='NEVER'").splitlines():
+        t, c = row.split("|", 1)
+        columns.setdefault(t, set()).add(c)
+    wanted = live | set(_AUTH_TABLES) | (set(_STORAGE_TABLES) if with_files else set())
+    blocks = [b for b in _copy_blocks(dump) if b[0] in wanted]
+    if not any(t == "public.company" for t, *_ in blocks):
+        raise RuntimeError("this file is not a BusTracker backup")
+    for t, cols, *_ in blocks:
+        extra = [c for c in (x.strip().strip('"') for x in cols.split(",")) if c not in columns.get(t, ())]
+        if extra:
+            raise RuntimeError(f"this backup is from a newer version ({t} has {', '.join(extra)}). Run ./bustracker update first")
+    clear = sorted(live | {t for t, *_ in blocks})
+    counts = {}
+    # Triggers and foreign keys rest while the rows go in, whatever their order
+    out.write(b"BEGIN;\nSET LOCAL session_replication_role = replica;\n")
+    for t in clear:
+        out.write(f"DELETE FROM {t};\n".encode())
+    with open(dump, "rb") as f:
+        for t, cols, start, end in blocks:
+            out.write(f"COPY {t} ({cols}) FROM stdin;\n".encode())
+            f.seek(start)
+            data = f.read(end - start)
+            counts[t] = data.count(b"\n")
+            out.write(data + b"\\.\n")
+    # Numbered rows continue after the last one
+    for t in ("route_point", "geofence_event"):
+        out.write(f"SELECT setval(pg_get_serial_sequence('public.{t}','id'), GREATEST((SELECT max(id) FROM {t}), 1), "
+                  f"(SELECT count(*) > 0 FROM {t}));\n".encode())
+    out.write(b"COMMIT;\n")
+    return counts
+
+
+# Run inside the storage container: the storage service keeps each file's type in
+# extended attributes, which tar drops, and refuses to serve a file without them.
+_FIX_FILE_TYPES = r"""
+const x=require("fs-xattr"),fs=require("fs");let ok=0,bad=0;
+for(const l of fs.readFileSync(0,"utf8").split("\n").filter(Boolean)){
+  const o=JSON.parse(l),f="/var/lib/storage/stub/stub/"+o.b+"/"+o.n+"/"+o.v;
+  try{x.setSync(f,"user.supabase.content-type",o.t||"image/jpeg");x.setSync(f,"user.supabase.cache-control",o.c||"max-age=3600");ok++}catch(e){bad++}
+}
+console.log(ok+" "+bad)
+"""
+
+
+def _fix_file_types():
+    """Returns (photos ready, photos listed in the database but missing from the backup)."""
+    rows = _psql("select json_build_object('b',bucket_id,'n',name,'v',version,'t',metadata->>'mimetype','c',metadata->>'cacheControl') "
+                 "from storage.objects where version is not null")
+    r = subprocess.run(["docker", "compose", "exec", "-T", "-w", "/app", "storage", "node", "-e", _FIX_FILE_TYPES],
+                       input=(rows + "\n").encode(), cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        raise RuntimeError("the data is back, but the photos can't be opened: " + r.stderr.decode(errors="replace").strip()[-300:])
+    good, missing = r.stdout.split()
+    return int(good), int(missing)
 
 
 def cmd_restore():
     if len(sys.argv) < 3:
-        err("Usage: bustracker restore <backup-file.sql>")
+        err("Usage: bustracker restore <backup file>")
         sys.exit(1)
-    backup_path = Path(sys.argv[2])
-    if not backup_path.exists():
-        err(f"File not found: {backup_path}")
+    path = Path(sys.argv[2])
+    if not path.exists():
+        err(f"File not found: {path}")
         sys.exit(1)
     _check_installed()
-    warn(f"This will OVERWRITE the current database with: {bold(backup_path.name)}")
+    warn(f"This replaces today's children, routes, runs, accounts and photos with the ones in {bold(path.name)}.")
+    print(dim("  What you have now is saved first, so you can go back."))
     if not ask_yes("Are you sure?", default=False):
-        info("Restore cancelled.")
+        info("Nothing was changed.")
         return
-    info("Restoring database…")
-    run(f'docker compose exec -T db bash -c "PGPASSWORD=$POSTGRES_PASSWORD psql -U postgres -d postgres" < "{backup_path}"')
-    ok("Database restored. Restart BusTracker to apply.")
-    print("  " + bold(f"{_cmd()} restart"))
+
+    tmp = Path(tempfile.mkdtemp(prefix="bustracker-restore-"))
+    try:
+        files, photos, missing = None, 0, 0
+        if path.name.endswith((".tar.gz", ".tgz")):
+            with tarfile.open(path) as t:
+                for name in ("database.sql", "files.tar"):
+                    src = t.extractfile(name)   # by name: nothing else in the file is touched
+                    with open(tmp / name, "wb") as f:
+                        shutil.copyfileobj(src, f)
+            dump, files = tmp / "database.sql", tmp / "files.tar"
+        else:
+            dump = path
+            warn("This is an older backup (.sql): it has no photos. The ones here now stay.")
+
+        with open(tmp / "restore.sql", "wb") as f:
+            counts = _restore_sql(dump, files is not None, f)
+        info("Saving what you have now…")
+        safety = _backup("_before-restore")
+        ok(f"Saved: backups/{safety.name}")
+
+        info("Putting the backup in place…")
+        with open(tmp / "restore.sql", "rb") as f:
+            r = subprocess.run(["docker", "compose", "exec", "-T", "db", "psql", "-qX", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+                               stdin=f, cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            raise RuntimeError("the database refused it, so nothing was changed.\n  " + r.stderr.decode(errors="replace").strip()[-400:])
+        if files is not None:
+            with open(files, "rb") as f:
+                r = subprocess.run(["docker", "compose", "exec", "-T", "storage", "tar", "-C", "/var/lib/storage", "-xf", "-"],
+                                   stdin=f, cwd=HERE, stderr=subprocess.PIPE)
+            if r.returncode != 0:
+                raise RuntimeError("the data is back, but the photos are not: " + r.stderr.decode(errors="replace").strip()[-300:])
+            photos, missing = _fix_file_types()
+        _apply_migrations()   # fills in columns the backup didn't have
+        run("docker compose restart bustracker")
+        have = _psql("select (select count(*) from student)||' '||(select count(*) from run)").split()
+        if [int(x) for x in have] != [counts.get("public.student", 0), counts.get("public.run", 0)]:
+            raise RuntimeError(f"the counts don't match the backup. Go back with: {_cmd()} restore backups/{safety.name}")
+        ok(bold(f"Restored: {have[0]} children and {have[1]} runs" + (f" and {photos} photos." if files is not None else ".")))
+        if missing:
+            warn(f"{missing} photos were not in the backup.")
+        print(f"  To undo:  {_cmd()} restore backups/{safety.name}")
+    except (EOFError, KeyError, tarfile.TarError):
+        err("This file is damaged or is not a BusTracker backup. Nothing was changed.")
+        sys.exit(1)
+    except (RuntimeError, OSError) as e:
+        err(f"Restore failed: {e}")
+        sys.exit(1)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def cmd_keys():
@@ -821,15 +1062,16 @@ def cmd_help():
   {green('storage-setup')} Configure the media storage bucket + policies (idempotent)
   {green('add-admin')}    Create a dashboard admin account (email + password)
   {green('set-email')}    Add or change the email (SMTP) used for parent codes and invites
-  {green('backup')}       Dump the database to backups/bustracker_db_<timestamp>.sql
-  {green('restore')}      Restore a database backup: {dim('./bustracker restore backups/file.sql')}
+  {green('backup')}       Save the database and the photos to backups/bustracker_<time>.tar.gz
+  {green('restore')}      Bring a backup back: {dim('./bustracker restore backups/file.tar.gz')}
+  {green('https')}        Serve it at your own domain with a certificate: {dim('./bustracker https buses.example.com')}
   {green('hostname')}     List all URLs where BusTracker is reachable
   {green('keys')}         Show the generated secrets (truncated)
   {green('help')}         Show this message
 
 {bold('PORTS')}  (defaults; install takes the next free one, saved in .env)
   3000  WEB_PORT     BusTracker dashboard, the parent page and the app API
-  3001  STUDIO_PORT  Supabase Studio (admin DB UI — keep private)
+  3001  STUDIO_PORT  Supabase Studio (database admin, only on this computer)
   8000  API_PORT     Supabase API (dashboard sign-in)
 """)
 
@@ -844,11 +1086,13 @@ COMMANDS = {
     "logs":      cmd_logs,
     "status":    cmd_status,
     "update":    cmd_update,
+    "_finish-update": _finish_update,
     "seed":      cmd_seed,
     "storage-setup": cmd_storage_setup,
     "add-admin": cmd_add_admin,
     "set-email": cmd_set_email,
     "hostname":  cmd_hostname,
+    "https":     cmd_https,
     "backup":    cmd_backup,
     "restore":   cmd_restore,
     "keys":      cmd_keys,

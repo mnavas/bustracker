@@ -14,7 +14,8 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig))
 child.on('exit', (code, signal) => process.exit(code ?? (signal ? 0 : 1)))
 
 function ready() {
-  const network = lanIp && !lanIp.startsWith('127.')
+  const domain = (process.env.SITE_DOMAIN || '').trim()
+  const network = domain ? `https://${domain}   (phones, the driver and parent apps, any computer)` : lanIp && !lanIp.startsWith('127.')
     ? `http://${lanIp}:${publicPort}   (phones, the driver and parent apps, other computers)`
     : `not set: add HOST_LAN_IP=<this computer's address> to .env (see: hostname -I)`
   console.log('')

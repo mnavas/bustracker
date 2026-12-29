@@ -5,6 +5,7 @@
 volumes:
   db_data:
   storage_data:
+  caddy_data:
 
 networks:
   bustracker:
@@ -56,6 +57,9 @@ services:
       # will be invited by the company. Open sign-up would let anyone with the public
       # key make an account.
       GOTRUE_DISABLE_SIGNUP: "true"
+      # Slows down guessing the dashboard password: 30 sign-ins per address every 5 minutes
+      GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: 30
       # Without these, sign-in tokens carry an empty role (database and Realtime
       # can't act as "").
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
@@ -187,13 +191,15 @@ services:
     networks:
       - bustracker
     ports:
-      - "${API_PORT:-8000}:8000"         # Supabase API (dashboard sign-in)
-      - "${API_HTTPS_PORT:-8443}:8443"   # Supabase API (HTTPS, needs cert)
+      - "${BIND_ADDR:-0.0.0.0}:${API_PORT:-8000}:8000"         # Supabase API (dashboard sign-in)
+      - "${BIND_ADDR:-0.0.0.0}:${API_HTTPS_PORT:-8443}:8443"   # Supabase API (HTTPS, needs cert)
     depends_on:
       db:
         condition: service_healthy
     environment:
       KONG_DATABASE: "off"
+      # Set only in HTTPS mode, where the web server in front says who is calling
+      KONG_TRUSTED_IPS: ${KONG_TRUSTED_IPS:-127.0.0.1}
       KONG_DECLARATIVE_CONFIG: /var/lib/kong/kong.yml
       KONG_DNS_ORDER: LAST,A,CNAME
       KONG_PLUGINS: request-transformer,cors,key-auth,acl,basic-auth
@@ -226,7 +232,7 @@ services:
     networks:
       - bustracker
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "${BIND_ADDR:-0.0.0.0}:${WEB_PORT:-3000}:3000"
     depends_on:
       kong:
         condition: service_healthy
@@ -247,9 +253,31 @@ services:
       # For the startup message: the container can't see the computer's address.
       HOST_LAN_IP: ${HOST_LAN_IP:-}
       PUBLIC_PORT: ${WEB_PORT:-3000}
+      SITE_DOMAIN: ${SITE_DOMAIN:-}
 
   # ─────────────────────────────────────────────
-  # Supabase Studio — optional admin DB UI (port 3001, keep private)
+  # Caddy — HTTPS for a server on the internet (./bustracker https <domain>)
+  # ─────────────────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    networks:
+      - bustracker
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - bustracker
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+  # ─────────────────────────────────────────────
+  # Supabase Studio — admin DB UI. It has NO password, so it answers only on this
+  # computer. From another one, open a tunnel: ssh -L 3001:localhost:3001 you@server
   # ─────────────────────────────────────────────
   studio:
     image: supabase/studio:20240729-ce42139
@@ -257,7 +285,7 @@ services:
     networks:
       - bustracker
     ports:
-      - "${STUDIO_PORT:-3001}:3000"
+      - "127.0.0.1:${STUDIO_PORT:-3001}:3000"
     depends_on:
       kong:
         condition: service_healthy

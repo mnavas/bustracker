@@ -2,6 +2,8 @@ import { API_VERSION, body, company, db, fail, guardianDevice, localNow, normali
 import { AccountError, forgot, inviteInfo, join, login, mailReady, resend, reset, verify } from "@/lib/app/accounts";
 import { childDay, children, history, live, mayView, plan } from "@/lib/app/family";
 import { alert } from "@/lib/app/notify";
+import { pushHostOk, vapid } from "@/lib/app/push";
+import { familyConfirm } from "@/lib/app/runs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +19,8 @@ export const dynamic = "force-dynamic";
  *   GET  live?student_id=      the bus on the child's running routes (+ ETA when riding)
  *   GET  alerts?after=         the alert feed                GET  history?student_id=
  *   GET  absences?student_id=  POST absence { student_id, date, shift, reason?, note? }
+ *   POST confirm { student_id, run_id, arrived }   "did they get home?"
+ *   GET  push_key              POST push_on { endpoint, p256dh, auth }   POST push_off { endpoint }
  *   POST absence_cancel { id } POST profile { name?, phone? }  POST notify { student_id, on }
  */
 
@@ -52,6 +56,7 @@ export async function GET(req: Request, ctx: Ctx) {
 
   switch (action) {
     case "home": return ok(await home(dev));
+    case "push_key": return ok({ key: (await vapid()).publicKey });
     case "live": return (await needChild()) ?? ok(await live(sid));
     case "history": return (await needChild()) ?? ok({ history: await history(sid), plan: await plan(sid) });
     case "absences": {
@@ -140,8 +145,27 @@ export async function POST(req: Request, ctx: Ctx) {
 
   switch (action) {
     case "logout":
+      await supa.from("web_push").delete().eq("device_id", dev.id);
       await supa.from("device").update({ revoked: true }).eq("id", dev.id);
       return ok({ ok: true });
+
+    case "confirm": {
+      const sid = str("student_id");
+      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", "No encontramos a ese niño en tu cuenta.");
+      if (typeof b.arrived !== "boolean") return fail("invalid", "Falta la respuesta.");
+      if (!(await familyConfirm(str("run_id"), sid, b.arrived, await company()))) return fail("invalid", "Ese viaje ya no se puede confirmar.");
+      return ok(await home(dev));
+    }
+
+    case "push_on": {
+      const row = { device_id: dev.id, endpoint: str("endpoint").slice(0, 1000), p256dh: str("p256dh"), auth: str("auth") };
+      if (!pushHostOk(row.endpoint) || !/^[\w-]{80,100}=*$/.test(row.p256dh) || !/^[\w-]{16,40}=*$/.test(row.auth)) return fail("invalid", "Este navegador no permite avisos.");
+      const { error } = await supa.from("web_push").upsert(row, { onConflict: "endpoint" });
+      return error ? fail("server", "No pudimos activar los avisos. Inténtalo de nuevo.") : ok({ on: true });
+    }
+    case "push_off":
+      await supa.from("web_push").delete().eq("device_id", dev.id);
+      return ok({ on: false });
 
     case "profile": {
       const patch: Record<string, string | null> = {};
@@ -192,7 +216,9 @@ export async function POST(req: Request, ctx: Ctx) {
       if (!a || !(await mayView(dev.guardian_ids, a.student_id))) return fail("not_found", "Ese aviso ya no existe.");
       const c = await company();
       const today = localNow(c.timezone).date;
-      await supa.from("run_stop").update({ status: "pending", exception_id: null }).eq("exception_id", a.id).eq("status", "absent");
+      // Back on the list only where the bus is still going
+      const { data: open } = await supa.from("run").select("id").eq("service_date", a.service_date).in("status", ["planned", "boarding", "active"]);
+      if (open?.length) await supa.from("run_stop").update({ status: "pending", exception_id: null, marked_by: null }).eq("exception_id", a.id).eq("status", "absent").in("run_id", open.map((r) => r.id));
       await supa.from("absence").delete().eq("id", a.id);
       const { data } = await supa.from("absence").select("id, service_date, shift, reason, note, created_at").eq("student_id", a.student_id).gte("service_date", today).order("service_date");
       return ok({ absences: data ?? [] });
@@ -208,6 +234,6 @@ async function applyAbsenceToday(studentId: string, shift: string, absenceId: st
   const { data: runs } = await supa.from("run").select("id").eq("service_date", today).in("leg", legs).in("status", ["planned", "boarding", "active"]);
   if (!runs?.length) return;
   await supa.from("run_stop").update({ status: "absent", exception_id: absenceId, marked_by: "guardian" })
-    .eq("student_id", studentId).in("run_id", runs.map((r) => r.id)).eq("status", "pending");
+    .eq("student_id", studentId).in("run_id", runs.map((r) => r.id)).in("status", ["pending", "approaching"]);
 }
 

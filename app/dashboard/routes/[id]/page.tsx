@@ -37,7 +37,7 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
   const stopPin = new Map((stopPins ?? []).map((p) => [p.id, p]));
   const homePin = new Map((homes ?? []).map((p) => [p.id, p]));
   const where = (s: Stop) => stopPin.get(s.id) ?? homePin.get(s.student_id) ?? null;
-  const schoolName = (schools ?? []).find((s) => s.id === route.school_id)?.name ?? "School";
+  const schoolName = (schools ?? []).find((s) => s.id === route.school_id)?.name ?? "Colegio";
   const legs: Leg[] = route.direction === "round" ? ["to_school", "from_school"] : [route.direction as Leg];
   const routeDays: number[] = schedule?.days_of_week ?? [1, 2, 3, 4, 5];
 
@@ -55,34 +55,34 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
 
   return (
     <section>
-      <Link href="/dashboard/routes" className="bt-muted" style={{ fontSize: 13, textDecoration: "none" }}>← All routes</Link>
+      <Link href="/dashboard/routes" className="bt-muted" style={{ fontSize: 13, textDecoration: "none" }}>← Todas las rutas</Link>
       <div className="bt-page-head bt-in" style={{ marginTop: 10 }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <h1 className="bt-h1">{route.name}</h1>
-            {!route.active && <span className="bt-chip stop">Paused</span>}
-            {route.is_academy && <span className="bt-chip busy">Academy</span>}
+            {!route.active && <span className="bt-chip stop">En pausa</span>}
+            {route.is_academy && <span className="bt-chip busy">Academia</span>}
           </div>
           <p>
             {schoolName} · {DIRECTION_LABEL[route.direction as keyof typeof DIRECTION_LABEL]} · {daysLabel(routeDays)}
-            {route.direction !== "from_school" && schedule?.am_departure_time ? ` · leaves ${timeLabel(schedule.am_departure_time)}` : ""}
-            {route.direction !== "to_school" && schedule?.pm_departure_time ? ` · home run ${timeLabel(schedule.pm_departure_time)}` : ""}
+            {route.direction !== "from_school" && schedule?.am_departure_time ? ` · sale ${timeLabel(schedule.am_departure_time)}` : ""}
+            {route.direction !== "to_school" && schedule?.pm_departure_time ? ` · regreso ${timeLabel(schedule.pm_departure_time)}` : ""}
           </p>
         </div>
         <form action={setRouteActive}>
           <input type="hidden" name="id" value={route.id} />
           <input type="hidden" name="active" value={route.active ? "0" : "1"} />
           {route.active ? (
-            <SubmitButton ghost className="danger" icon="pause" pending="…" done="">Pause route</SubmitButton>
+            <SubmitButton ghost className="danger" icon="pause" pending="…" done="">Poner en pausa</SubmitButton>
           ) : (
-            <SubmitButton ghost className="good" icon="play" pending="…" done="">Resume route</SubmitButton>
+            <SubmitButton ghost className="good" icon="play" pending="…" done="">Reactivar</SubmitButton>
           )}
         </form>
       </div>
 
       {isNew && (
         <div className="bt-in" role="status" style={{ display: "flex", gap: 10, alignItems: "center", background: "var(--go-soft)", color: "#11633f", borderRadius: 12, padding: "11px 14px", marginBottom: 16, fontSize: 14 }}>
-          <Icon name="check" size={16} stroke={2.4} /> <span><strong>Route created.</strong> Now add its students below, in the order the bus reaches them.</span>
+          <Icon name="check" size={16} stroke={2.4} /> <span><strong>Ruta creada.</strong> Ahora agrega a los niños, en el orden en que pasa el bus.</span>
         </div>
       )}
 
@@ -93,14 +93,14 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
             return (
               <div key={leg} className={`bt-card bt-in bt-in-${li + 1}`} style={{ overflow: "hidden" }}>
                 <div className="bt-card-pad" style={{ display: "flex", alignItems: "center", gap: 10, paddingBottom: 12 }}>
-                  <span className={`bt-chip ${leg === "to_school" ? "yellow" : "busy"}`}>{leg === "to_school" ? "AM" : "PM"}</span>
+                  <span className={`bt-chip ${leg === "to_school" ? "yellow" : "busy"}`}>{leg === "to_school" ? "Ida" : "Regreso"}</span>
                   <h2 className="bt-h2" style={{ flex: 1 }}>{LEG_LABEL[leg]}</h2>
                   <span className="bt-muted" style={{ fontSize: 12.5 }}>
-                    {leg === "to_school" ? "Pick-up order, ending at school" : "Starting at school, drop-off order"}
+                    {leg === "to_school" ? "Orden de recogida, hasta el colegio" : "Desde el colegio, orden de entrega"}
                   </span>
                 </div>
                 {legStops.length === 0 ? (
-                  <div className="bt-muted" style={{ padding: "0 22px 20px", fontSize: 13.5 }}>No students on this run yet.</div>
+                  <div className="bt-muted" style={{ padding: "0 22px 20px", fontSize: 13.5 }}>Todavía no hay niños en este viaje.</div>
                 ) : (
                   <ol className="bt-stops">
                     {leg === "from_school" && <li className="bt-stop-school"><span className="bt-pin school bt-pin-static">▲</span> {schoolName}</li>}
@@ -114,16 +114,16 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
                             <Link href={`/dashboard/students/${s.student_id}`} style={{ fontWeight: 650, textDecoration: "none" }}>{s.student?.name}</Link>
                             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
                               <details className="bt-days">
-                                <summary className="bt-chip" title="Change days">{daysLabel(s.days_of_week)}</summary>
+                                <summary className="bt-chip" title="Cambiar los días">{daysLabel(s.days_of_week)}</summary>
                                 <form action={setStopDays} className="bt-days-pop">
                                   <input type="hidden" name="id" value={s.id} />
                                   <input type="hidden" name="route_id" value={route.id} />
                                   <DayPicker value={s.days_of_week} allowed={routeDays} />
-                                  <SubmitButton ghost pending="…" done="✓">Save days</SubmitButton>
+                                  <SubmitButton ghost pending="…" done="✓">Guardar días</SubmitButton>
                                 </form>
                               </details>
-                              {!pin && <span className="bt-chip stop"><Icon name="home" size={12} /> No home pin</span>}
-                              {s.student?.status !== "active" && <span className="bt-chip">Not riding</span>}
+                              {!pin && <span className="bt-chip stop"><Icon name="home" size={12} /> Sin casa en el mapa</span>}
+                              {s.student?.status !== "active" && <span className="bt-chip">Ya no viaja</span>}
                             </div>
                           </div>
                           <div className="bt-stop-actions">
@@ -132,7 +132,7 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
                                 <input type="hidden" name="id" value={s.id} />
                                 <input type="hidden" name="route_id" value={route.id} />
                                 <input type="hidden" name="dir" value={dir} />
-                                <button className="bt-btn-ghost" style={{ padding: 6 }} disabled={dir === "up" ? i === 0 : i === legStops.length - 1} aria-label={dir === "up" ? "Earlier" : "Later"} title={dir === "up" ? "Earlier" : "Later"}>
+                                <button className="bt-btn-ghost" style={{ padding: 6 }} disabled={dir === "up" ? i === 0 : i === legStops.length - 1} aria-label={dir === "up" ? "Antes" : "Después"} title={dir === "up" ? "Antes" : "Después"}>
                                   <Icon name={dir} size={15} />
                                 </button>
                               </form>
@@ -140,7 +140,7 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
                             <form action={removeRouteStop}>
                               <input type="hidden" name="id" value={s.id} />
                               <input type="hidden" name="route_id" value={route.id} />
-                              <button className="bt-btn-ghost danger" style={{ padding: 6 }} aria-label="Take off this run" title="Take off this run">
+                              <button className="bt-btn-ghost danger" style={{ padding: 6 }} aria-label="Quitar de este viaje" title="Quitar de este viaje">
                                 <Icon name="close" size={15} />
                               </button>
                             </form>
@@ -156,23 +156,23 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
           })}
 
           <div className="bt-card bt-card-pad bt-in bt-in-3">
-            <h2 className="bt-h2" style={{ marginBottom: 12 }}>Add a student</h2>
+            <h2 className="bt-h2" style={{ marginBottom: 12 }}>Agregar un niño</h2>
             {candidates.length === 0 ? (
               <div className="bt-muted" style={{ fontSize: 13.5 }}>
-                Every student is already on this route. <Link href="/dashboard/students/new">Add a new student</Link>.
+                Todos los niños ya están en esta ruta. <Link href="/dashboard/students/new">Agregar un niño nuevo</Link>.
               </div>
             ) : (
               <form action={addRouteStop} style={{ display: "grid", gap: 14 }}>
                 <input type="hidden" name="route_id" value={route.id} />
                 <label className="bt-field">
-                  <span>Student</span>
+                  <span>Niño</span>
                   <select className="bt-input" name="student_id" required>
-                    {candidates.map((st) => <option key={st.id} value={st.id}>{st.name}{st.school_id !== route.school_id ? " (other school)" : ""}</option>)}
+                    {candidates.map((st) => <option key={st.id} value={st.id}>{st.name}{st.school_id !== route.school_id ? " (otro colegio)" : ""}</option>)}
                   </select>
                 </label>
                 {legs.length > 1 ? (
                   <div className="bt-field">
-                    <span>Rides</span>
+                    <span>Viajes</span>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {legs.map((l) => (
                         <label key={l} className="bt-check-pill"><input type="checkbox" name="leg" value={l} defaultChecked /> {LEG_LABEL[l]}</label>
@@ -183,11 +183,11 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
                   <input type="hidden" name="leg" value={legs[0]} />
                 )}
                 <div className="bt-field">
-                  <span>On these days</span>
+                  <span>Estos días</span>
                   <DayPicker value={routeDays} allowed={routeDays} />
-                  <small>Added at the end of the run. Use the arrows to move them into place.</small>
+                  <small>Queda al final del recorrido. Muévelo con las flechas.</small>
                 </div>
-                <div><SubmitButton icon="plus" pending="Adding…" done="Added">Add to route</SubmitButton></div>
+                <div><SubmitButton icon="plus" pending="Agregando…" done="Agregado">Agregar a la ruta</SubmitButton></div>
               </form>
             )}
           </div>
@@ -197,15 +197,15 @@ export default async function RoutePage({ params, searchParams }: { params: Prom
           <div className="bt-card bt-in bt-in-2" style={{ padding: 10 }}>
             <RouteMap school={schoolPin ? { name: schoolName, ...schoolPin } : null} legs={mapLegs} height={420} />
             <div className="bt-muted" style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12.5, padding: "10px 6px 2px" }}>
-              <span><span className="bt-pin am bt-pin-static bt-pin-mini">1</span> Morning stop</span>
-              {legs.includes("from_school") && <span><span className="bt-pin pm bt-pin-static bt-pin-mini">1</span> Afternoon stop</span>}
+              <span><span className="bt-pin am bt-pin-static bt-pin-mini">1</span> Parada de ida</span>
+              {legs.includes("from_school") && <span><span className="bt-pin pm bt-pin-static bt-pin-mini">1</span> Parada de regreso</span>}
               <span><span className="bt-pin school bt-pin-static bt-pin-mini">▲</span> {schoolName}</span>
-              {!schoolPin && <Link href="/dashboard/schools" style={{ color: "var(--stop)" }}>The school has no pin yet</Link>}
+              {!schoolPin && <Link href="/dashboard/schools" style={{ color: "var(--stop)" }}>El colegio no está en el mapa</Link>}
             </div>
           </div>
           <details className="bt-card bt-expand bt-in bt-in-3">
             <summary className="bt-card-pad" style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", listStyle: "none" }}>
-              <Icon name="settings" size={17} /><span style={{ flex: 1, fontWeight: 700 }}>Route settings</span><span className="bt-btn-ghost">Edit</span>
+              <Icon name="settings" size={17} /><span style={{ flex: 1, fontWeight: 700 }}>Ajustes de la ruta</span><span className="bt-btn-ghost">Editar</span>
             </summary>
             <div style={{ padding: "0 22px 22px" }}>
               <RouteForm

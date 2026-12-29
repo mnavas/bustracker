@@ -23,9 +23,9 @@ export default function RouteForm({
     <form action={saveRoute} style={{ display: "grid", gap: 16 }}>
       {route && <input type="hidden" name="id" value={route.id} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
-        <label className="bt-field"><span>Route name *</span><input className="bt-input" name="name" required defaultValue={route?.name ?? ""} placeholder="Route A — North" /></label>
+        <label className="bt-field"><span>Nombre de la ruta *</span><input className="bt-input" name="name" required defaultValue={route?.name ?? ""} placeholder="Ruta A, norte" /></label>
         <label className="bt-field">
-          <span>School *</span>
+          <span>Colegio *</span>
           <select className="bt-input" name="school_id" required defaultValue={route?.school_id ?? schools[0]?.id ?? ""}>
             {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -33,18 +33,18 @@ export default function RouteForm({
       </div>
 
       <div className="bt-field">
-        <span>Which way does it go?</span>
+        <span>¿Qué viajes hace?</span>
         {lockDirection ? (
           <div className="bt-muted" style={{ fontWeight: 500, fontSize: 13.5 }}>
-            {DIRECTION_LABEL[dir]} <small>— fixed while students are on this route</small>
+            {DIRECTION_LABEL[dir]} <small>(no se cambia mientras tenga niños)</small>
             <input type="hidden" name="direction" value={dir} />
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 8 }}>
             {([
-              ["round", "Both ways", "Morning to school, afternoon home"],
-              ["to_school", "To school only", "Morning run only"],
-              ["from_school", "Home only", "Afternoon run only"],
+              ["round", "Ida y regreso", "En la mañana al colegio, en la tarde a casa"],
+              ["to_school", "Solo ida", "Solo en la mañana"],
+              ["from_school", "Solo regreso", "Solo en la tarde"],
             ] as const).map(([v, l, h]) => (
               <label key={v} className="bt-radio-card">
                 <input type="radio" name="direction" value={v} defaultChecked={dir === v} />
@@ -57,19 +57,19 @@ export default function RouteForm({
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) repeat(2, minmax(120px, .6fr))", gap: 12, alignItems: "end" }} className="bt-sched">
         <div className="bt-field">
-          <span>Runs on</span>
+          <span>Días</span>
           <DayPicker value={schedule?.days_of_week ?? [1, 2, 3, 4, 5]} />
         </div>
-        <label className="bt-field"><span>Morning departure</span><input className="bt-input mono" type="time" name="am_time" defaultValue={schedule?.am_departure_time?.slice(0, 5) ?? "06:30"} /></label>
-        <label className="bt-field"><span>Afternoon departure</span><input className="bt-input mono" type="time" name="pm_time" defaultValue={schedule?.pm_departure_time?.slice(0, 5) ?? "13:30"} /></label>
+        <label className="bt-field"><span>Salida en la mañana</span><input className="bt-input mono" type="time" name="am_time" defaultValue={schedule?.am_departure_time?.slice(0, 5) ?? "06:30"} /></label>
+        <label className="bt-field"><span>Salida del colegio</span><input className="bt-input mono" type="time" name="pm_time" defaultValue={schedule?.pm_departure_time?.slice(0, 5) ?? "13:30"} /></label>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12 }}>
-        {([["bus_id", "Bus", buses, route?.default_bus_id], ["driver_id", "Driver", drivers, route?.default_driver_id], ["monitor_id", "Monitor (optional)", monitors, route?.default_monitor_id]] as const).map(([name, label, opts, val]) => (
+        {([["bus_id", "Bus", buses, route?.default_bus_id], ["driver_id", "Conductor", drivers, route?.default_driver_id], ["monitor_id", "Acompañante", monitors, route?.default_monitor_id]] as const).map(([name, label, opts, val]) => (
           <label key={name} className="bt-field">
             <span>{label}</span>
             <select className="bt-input" name={name} defaultValue={val ?? ""}>
-              <option value="">— None —</option>
+              <option value="">Ninguno</option>
               {opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           </label>
@@ -79,12 +79,12 @@ export default function RouteForm({
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
         <input type="checkbox" name="is_academy" defaultChecked={route?.is_academy ?? false} style={{ marginTop: 2 }} />
         <span>
-          <span style={{ display: "block", fontWeight: 600, fontSize: 14 }}>Academy route</span>
-          <span className="bt-muted" style={{ fontSize: 12.5 }}>Follows an after-school academy&apos;s timetable. Cancelling or moving one of its runs never touches the regular routes.</span>
+          <span style={{ display: "block", fontWeight: 600, fontSize: 14 }}>Ruta de academia</span>
+          <span className="bt-muted" style={{ fontSize: 12.5 }}>Para actividades de la tarde, con su propio horario, aparte de las rutas normales.</span>
         </span>
       </label>
 
-      <div><SubmitButton icon="check" pending="Saving…" done="Route saved">{route ? "Save route" : "Create route"}</SubmitButton></div>
+      <div><SubmitButton icon="check" pending="Guardando…" done="Guardado">{route ? "Guardar" : "Crear ruta"}</SubmitButton></div>
     </form>
   );
 }

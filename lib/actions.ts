@@ -11,6 +11,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUser } from "@/lib/auth";
 import { APP_URL, shortCode } from "@/lib/app/core";
 import { mailReady } from "@/lib/app/accounts";
+import { addDays, day } from "@/lib/reports";
+import { blocked, parseRoster, sameName } from "@/lib/roster";
 
 // ── form helpers ───────────────────────────────────────────────────────────
 
@@ -38,7 +40,7 @@ function point(fd: FormData, prefix: string): string | null {
 }
 
 function check(error: { message: string } | null, what: string) {
-  if (error) throw new Error(`Couldn't ${what}: ${error.message}`);
+  if (error) throw new Error(`No se pudo ${what}: ${error.message}`);
 }
 
 // ── Schools ────────────────────────────────────────────────────────────────
@@ -47,9 +49,9 @@ export async function saveSchool(fd: FormData) {
   await requireUser();
   const supa = createAdminClient();
   const id = s(fd, "id");
-  const row = { name: s(fd, "name") ?? "School", address: s(fd, "address"), contact: s(fd, "contact"), geog: point(fd, "loc") };
+  const row = { name: s(fd, "name") ?? "Colegio", address: s(fd, "address"), contact: s(fd, "contact"), geog: point(fd, "loc") };
   const { error } = id ? await supa.from("school").update(row).eq("id", id) : await supa.from("school").insert(row);
-  check(error, "save the school");
+  check(error, "guardar el colegio");
   revalidatePath("/dashboard/schools");
 }
 
@@ -67,7 +69,7 @@ export async function createBus(fd: FormData) {
     capacity: n(fd, "capacity"),
     current_driver_id: s(fd, "driver_id"),
   });
-  check(error, "add the bus");
+  check(error, "agregar el bus");
   revalidatePath("/dashboard/fleet");
 }
 
@@ -76,7 +78,7 @@ export async function setBusDriver(fd: FormData) {
   const id = s(fd, "id");
   if (!id) return;
   const { error } = await createAdminClient().from("bus").update({ current_driver_id: s(fd, "driver_id") }).eq("id", id);
-  check(error, "change the driver");
+  check(error, "cambiar el conductor");
   revalidatePath("/dashboard/fleet");
 }
 
@@ -89,7 +91,7 @@ export async function createPerson(fd: FormData) {
     ? { name, licence_no: s(fd, "licence_no"), phone: s(fd, "phone") }
     : { name, phone: s(fd, "phone") };
   const { error } = await createAdminClient().from(kind).insert(row);
-  check(error, `add the ${kind}`);
+  check(error, "agregar a la persona");
   revalidatePath("/dashboard/fleet");
 }
 
@@ -101,7 +103,7 @@ export async function toggleStatus(fd: FormData) {
   if (!id || !table || !["bus", "driver", "monitor"].includes(table)) return;
   const next = s(fd, "status") === "active" ? "suspended" : "active";
   const { error } = await createAdminClient().from(table).update({ status: next }).eq("id", id);
-  check(error, "change the status");
+  check(error, "cambiar el estado");
   revalidatePath("/dashboard/fleet");
 }
 
@@ -112,7 +114,7 @@ export async function saveStudent(fd: FormData) {
   const supa = createAdminClient();
   const id = s(fd, "id");
   const row = {
-    name: s(fd, "name") ?? "Student",
+    name: s(fd, "name") ?? "Sin nombre",
     school_id: s(fd, "school_id"),
     grade: s(fd, "grade"),
     classroom: s(fd, "classroom"),
@@ -122,13 +124,13 @@ export async function saveStudent(fd: FormData) {
   };
   if (id) {
     const { error } = await supa.from("student").update(row).eq("id", id);
-    check(error, "save the student");
+    check(error, "guardar los datos");
     revalidatePath(`/dashboard/students/${id}`);
     revalidatePath("/dashboard/students");
     return;
   }
   const { data, error } = await supa.from("student").insert({ ...row, enrolled_at: new Date().toISOString().slice(0, 10) }).select("id").single();
-  check(error, "add the student");
+  check(error, "agregar al niño");
   revalidatePath("/dashboard/students");
   redirect(`/dashboard/students/${data!.id}?new=1`);
 }
@@ -143,7 +145,7 @@ export async function setStudentActive(fd: FormData) {
     .from("student")
     .update(active ? { status: "active", unenrolled_at: null } : { status: "inactive", unenrolled_at: today })
     .eq("id", id);
-  check(error, "change the student's status");
+  check(error, "cambiar el estado");
   revalidatePath(`/dashboard/students/${id}`);
   revalidatePath("/dashboard/students");
 }
@@ -163,7 +165,7 @@ export async function addGuardian(fd: FormData) {
   const { data: g, error } = same
     ? { data: same, error: null }
     : await supa.from("guardian").insert({ name, phone: s(fd, "phone"), email, relationship }).select("id").single();
-  check(error, "add the guardian");
+  check(error, "agregar al familiar");
   const { data: linked } = await supa.from("student_guardian").select("guardian_id").eq("student_id", studentId).eq("guardian_id", g!.id).maybeSingle();
   if (linked) return;
   const { count } = await supa.from("student_guardian").select("*", { count: "exact", head: true }).eq("student_id", studentId);
@@ -175,7 +177,7 @@ export async function addGuardian(fd: FormData) {
     notify: true,
     can_authorize_pickup: on(fd, "can_authorize_pickup"),
   });
-  check(e2, "link the guardian");
+  check(e2, "vincular al familiar");
   revalidatePath(`/dashboard/students/${studentId}`);
 }
 
@@ -190,7 +192,7 @@ export async function updateGuardianLink(fd: FormData) {
     await supa.from("student_guardian").update({ is_primary: false }).eq("student_id", studentId);
   }
   const { error } = await supa.from("student_guardian").update({ [field]: value }).eq("student_id", studentId).eq("guardian_id", guardianId);
-  check(error, "update the guardian");
+  check(error, "cambiar al familiar");
   revalidatePath(`/dashboard/students/${studentId}`);
 }
 
@@ -200,7 +202,7 @@ export async function removeGuardian(fd: FormData) {
   if (!studentId || !guardianId) return;
   const supa = createAdminClient();
   const { error } = await supa.from("student_guardian").delete().eq("student_id", studentId).eq("guardian_id", guardianId);
-  check(error, "remove the guardian");
+  check(error, "quitar al familiar");
   // A guardian with no children left and no app account is just a leftover: tidy it up.
   const { count } = await supa.from("student_guardian").select("*", { count: "exact", head: true }).eq("guardian_id", guardianId);
   if ((count ?? 0) === 0) await supa.from("guardian").delete().eq("id", guardianId).is("auth_user_id", null);
@@ -215,7 +217,7 @@ export async function saveRoute(fd: FormData) {
   const id = s(fd, "id");
   const direction = s(fd, "direction");
   const row = {
-    name: s(fd, "name") ?? "Route",
+    name: s(fd, "name") ?? "Ruta",
     school_id: s(fd, "school_id"),
     ...(direction && ["to_school", "from_school", "round"].includes(direction) ? { direction } : {}),
     is_academy: on(fd, "is_academy"),
@@ -231,17 +233,17 @@ export async function saveRoute(fd: FormData) {
   let routeId = id;
   if (id) {
     const { error } = await supa.from("route").update(row).eq("id", id);
-    check(error, "save the route");
+    check(error, "guardar la ruta");
   } else {
     const { data, error } = await supa.from("route").insert({ direction: "round", ...row }).select("id").single();
-    check(error, "add the route");
+    check(error, "crear la ruta");
     routeId = data!.id;
   }
   const { data: sched } = await supa.from("route_schedule").select("id").eq("route_id", routeId!).limit(1).maybeSingle();
   const { error: e2 } = sched
     ? await supa.from("route_schedule").update(schedule).eq("id", sched.id)
     : await supa.from("route_schedule").insert({ route_id: routeId, ...schedule });
-  check(e2, "save the schedule");
+  check(e2, "guardar el horario");
   revalidatePath("/dashboard/routes");
   if (id) {
     revalidatePath(`/dashboard/routes/${id}`);
@@ -255,7 +257,7 @@ export async function setRouteActive(fd: FormData) {
   const id = s(fd, "id");
   if (!id) return;
   const { error } = await createAdminClient().from("route").update({ active: s(fd, "active") === "1" }).eq("id", id);
-  check(error, "change the route");
+  check(error, "cambiar la ruta");
   revalidatePath("/dashboard/routes");
   revalidatePath(`/dashboard/routes/${id}`);
 }
@@ -276,7 +278,7 @@ export async function addRouteStop(fd: FormData) {
       { route_id: routeId, student_id: studentId, leg, days_of_week: dow.length ? dow : [1, 2, 3, 4, 5], seq: (last?.seq ?? 0) + 1, active: true },
       { onConflict: "route_id,student_id,leg" }
     );
-    check(error, "add the student to the route");
+    check(error, "agregar al niño a la ruta");
   }
   revalidatePath(`/dashboard/routes/${routeId}`);
   revalidatePath(`/dashboard/students/${studentId}`);
@@ -287,7 +289,7 @@ export async function removeRouteStop(fd: FormData) {
   const id = s(fd, "id"), routeId = s(fd, "route_id");
   if (!id) return;
   const { error } = await createAdminClient().from("route_stop").delete().eq("id", id);
-  check(error, "remove the stop");
+  check(error, "quitar la parada");
   revalidatePath(`/dashboard/routes/${routeId}`);
 }
 
@@ -297,7 +299,7 @@ export async function setStopDays(fd: FormData) {
   if (!id) return;
   const dow = days(fd);
   const { error } = await createAdminClient().from("route_stop").update({ days_of_week: dow.length ? dow : [1, 2, 3, 4, 5] }).eq("id", id);
-  check(error, "change the days");
+  check(error, "cambiar los días");
   revalidatePath(`/dashboard/routes/${routeId}`);
 }
 
@@ -318,7 +320,7 @@ export async function moveRouteStop(fd: FormData) {
   [list[i], list[j]] = [list[j], list[i]];
   for (let k = 0; k < list.length; k++) {
     const { error } = await supa.from("route_stop").update({ seq: k + 1 }).eq("id", list[k]);
-    check(error, "reorder the stops");
+    check(error, "ordenar las paradas");
   }
   revalidatePath(`/dashboard/routes/${routeId}`);
 }
@@ -330,7 +332,7 @@ export async function updateCompany(fd: FormData) {
   const { error } = await createAdminClient()
     .from("company")
     .update({
-      name: s(fd, "name") ?? "My Transport Company",
+      name: s(fd, "name") ?? "Mi empresa de transporte",
       contact: s(fd, "contact"),
       timezone: s(fd, "timezone") ?? "America/Guayaquil",
       approach_radius_m: n(fd, "approach_radius_m") ?? 800,
@@ -344,11 +346,10 @@ export async function updateCompany(fd: FormData) {
       notify_on_run_start: on(fd, "notify_on_run_start"),
       quiet_hours_start: s(fd, "quiet_hours_start"),
       quiet_hours_end: s(fd, "quiet_hours_end"),
-      require_guardian_accounts: on(fd, "require_guardian_accounts"),
       trail_retention_days: n(fd, "trail_retention_days") ?? 30,
     })
     .eq("only_one", true);
-  check(error, "save the settings");
+  check(error, "guardar los ajustes");
   revalidatePath("/dashboard/settings");
 }
 
@@ -367,8 +368,18 @@ export async function makeDriverCode(driverId: string, busId: string | null): Pr
   const supa = createAdminClient();
   const code = shortCode();
   const { data, error } = await supa.from("pairing_code").insert({ code, driver_id: driverId, bus_id: busId || null }).select("expires_at").single();
-  check(error, "make the code");
+  check(error, "crear el código");
   const link = `${APP_URL}/conductor?code=${code}`;
+  return { code, expiresAt: data!.expires_at, link, server: APP_URL, company: await companyName(), qrDataUrl: await QRCode.toDataURL(link, { width: 320, margin: 1 }) };
+}
+
+/** A one-time code (15 min) that opens the companion's list on a phone, in the browser. */
+export async function makeCompanionCode(monitorId: string): Promise<CodeResult> {
+  await requireUser();
+  const code = shortCode();
+  const { data, error } = await createAdminClient().from("pairing_code").insert({ code, monitor_id: monitorId }).select("expires_at").single();
+  check(error, "crear el código");
+  const link = `${APP_URL}/acompanante?code=${code}`;
   return { code, expiresAt: data!.expires_at, link, server: APP_URL, company: await companyName(), qrDataUrl: await QRCode.toDataURL(link, { width: 320, margin: 1 }) };
 }
 
@@ -377,11 +388,11 @@ export async function inviteGuardian(guardianId: string, sendEmail: boolean): Pr
   await requireUser();
   const supa = createAdminClient();
   const { data: g } = await supa.from("guardian").select("name, email").eq("id", guardianId).single();
-  if (!g?.email) throw new Error("Add an email address for this guardian first: their account is checked by email.");
+  if (!g?.email) throw new Error("Primero agrega el correo de este familiar.");
   await supa.from("guardian_invite").update({ expires_at: new Date().toISOString() }).eq("guardian_id", guardianId).is("used_at", null);
   const code = shortCode();
   const { data, error } = await supa.from("guardian_invite").insert({ guardian_id: guardianId, code }).select("expires_at").single();
-  check(error, "make the invite");
+  check(error, "crear la invitación");
   const link = `${APP_URL}/familia?code=${code}`;
   const company = await companyName();
   let emailed = false;
@@ -411,7 +422,7 @@ export async function revokeDevice(fd: FormData) {
   const id = s(fd, "id");
   if (!id) return;
   const { error } = await createAdminClient().from("device").update({ revoked: true }).eq("id", id);
-  check(error, "sign the phone out");
+  check(error, "cerrar la sesión");
   revalidatePath("/dashboard/fleet");
   revalidatePath("/dashboard/students", "layout");
 }
@@ -425,4 +436,97 @@ export async function revokeGuardianAccess(fd: FormData) {
   await supa.from("device").update({ revoked: true }).eq("guardian_id", id);
   await supa.from("guardian_invite").update({ expires_at: new Date().toISOString() }).eq("guardian_id", id).is("used_at", null);
   if (studentId) revalidatePath(`/dashboard/students/${studentId}`);
+}
+
+// ── The day: notices, reopening a run ──────────────────────────────────────
+
+/** The office called, it's settled. Kept in the record with the time. */
+export async function resolveIncident(fd: FormData) {
+  await requireUser();
+  const id = s(fd, "id");
+  if (!id) return;
+  const { error } = await createAdminClient().from("incident").update({ resolved_at: new Date().toISOString() }).eq("id", id);
+  check(error, "marcar como resuelto");
+  revalidatePath("/dashboard/runs");
+}
+
+/** "Terminar" pressed by mistake: today's run goes on where it was. */
+export async function reopenRun(fd: FormData) {
+  await requireUser();
+  const id = s(fd, "id");
+  if (!id) return;
+  const { error } = await createAdminClient().from("run").update({ status: "active", ended_at: null, auto_closed: false }).eq("id", id).eq("status", "completed");
+  check(error, "reabrir el recorrido");
+  revalidatePath("/dashboard/runs");
+}
+
+// ── Days without service ───────────────────────────────────────────────────
+
+export async function addNoService(fd: FormData) {
+  await requireUser();
+  const from = day(s(fd, "from")), to = day(s(fd, "to")) ?? from;
+  if (!from || !to) throw new Error("No se pudo guardar: falta la fecha.");
+  if (to < from) throw new Error("No se pudo guardar: la fecha final es anterior a la primera.");
+  const dates: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
+  if (dates.length > 120) throw new Error("No se pudo guardar: son más de 120 días seguidos.");
+  const school = s(fd, "school_id"), reason = s(fd, "reason")?.slice(0, 80) ?? null;
+  const supa = createAdminClient();
+  // One entry per day and school: saving again changes the reason
+  const old = supa.from("school_calendar").delete().in("service_date", dates);
+  const { error } = await (school ? old.eq("school_id", school) : old.is("school_id", null));
+  check(error, "guardar los días");
+  const { error: e2 } = await supa.from("school_calendar").insert(dates.map((d) => ({ school_id: school, service_date: d, is_service: false, reason })));
+  check(e2, "guardar los días");
+  revalidatePath("/dashboard/calendar");
+}
+
+export async function removeNoService(fd: FormData) {
+  await requireUser();
+  const ids = fd.getAll("id").map(String).filter(Boolean);
+  if (!ids.length) return;
+  const { error } = await createAdminClient().from("school_calendar").delete().in("id", ids);
+  check(error, "quitar los días");
+  revalidatePath("/dashboard/calendar");
+}
+
+// ── A list from Excel ──────────────────────────────────────────────────────
+
+export interface ImportResult { added: number; guardians: number; skipped: string[]; noPin: number; error?: string }
+
+/** Reads the pasted list again on the server and adds the children who aren't there yet. */
+export async function importRoster(text: string, schoolId: string): Promise<ImportResult> {
+  await requireUser();
+  const out: ImportResult = { added: 0, guardians: 0, skipped: [], noPin: 0 };
+  const { rows, error } = parseRoster(String(text).slice(0, 500_000));
+  if (error) return { ...out, error };
+  const supa = createAdminClient();
+  const { data: school } = await supa.from("school").select("id").eq("id", schoolId).maybeSingle();
+  if (!school) return { ...out, error: "Elige el colegio de esta lista." };
+  const { data: have } = await supa.from("student").select("name").eq("school_id", schoolId);
+  const { data: gs } = await supa.from("guardian").select("id, email").not("email", "is", null);
+  const byEmail = new Map((gs ?? []).map((g) => [g.email!.toLowerCase(), g.id as string]));
+  for (const r of rows) {
+    if (blocked(r)) { out.skipped.push(`Fila ${r.line}: ${r.problems[0]}`); continue; }
+    if ((have ?? []).some((x) => sameName(x.name, r.student))) { out.skipped.push(`${r.student}: ya está en este colegio`); continue; }
+    const { data: st, error: e } = await supa.from("student").insert({
+      name: r.student, school_id: schoolId, grade: r.grade?.slice(0, 40), home_address: r.address?.slice(0, 200), care_notes: r.care?.slice(0, 500),
+      home_geog: r.lat != null ? `SRID=4326;POINT(${r.lng} ${r.lat})` : null, enrolled_at: new Date().toISOString().slice(0, 10),
+    }).select("id").single();
+    if (e || !st) { out.skipped.push(`${r.student}: no se pudo guardar`); continue; }
+    out.added++;
+    if (r.lat == null) out.noPin++;
+    if (!r.guardian) continue;
+    // The same email is the same parent: brothers and sisters share one account
+    let gid = r.email ? byEmail.get(r.email) : undefined;
+    if (!gid) {
+      const { data: g } = await supa.from("guardian").insert({ name: r.guardian.slice(0, 120), phone: r.phone?.slice(0, 40), email: r.email }).select("id").single();
+      gid = g?.id;
+      if (gid) { out.guardians++; if (r.email) byEmail.set(r.email, gid); }
+    }
+    if (gid) await supa.from("student_guardian").insert({ student_id: st.id, guardian_id: gid, is_primary: true, notify: true });
+    else out.skipped.push(`${r.student}: entró sin su representante`);
+  }
+  revalidatePath("/dashboard/students");
+  return out;
 }

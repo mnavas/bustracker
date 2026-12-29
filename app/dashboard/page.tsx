@@ -9,14 +9,13 @@ type Leg = "to_school" | "from_school";
 
 export default async function OverviewPage() {
   const supa = createAdminClient();
-  const [company, buses, drivers, students, homes, guardians, schools, schoolPins, routes, schedules, stops, positions] = await Promise.all([
+  const [company, buses, drivers, students, homes, guardians, schoolPins, routes, schedules, stops, positions] = await Promise.all([
     supa.from("company").select("name, timezone, position_stale_s").limit(1).maybeSingle(),
     supa.from("bus").select("id, status, plate"),
     supa.from("driver").select("id, status"),
     supa.from("student").select("id, status"),
     supa.from("student_geo").select("id"),
     supa.from("student_guardian").select("student_id"),
-    supa.from("school").select("id, name"),
     supa.from("school_geo").select("id"),
     supa.from("route").select("id, name, direction, is_academy, active, default_bus_id, school_id"),
     supa.from("route_schedule").select("route_id, days_of_week, am_departure_time, pm_departure_time, active"),
@@ -26,7 +25,7 @@ export default async function OverviewPage() {
 
   const tz = company.data?.timezone || "America/Guayaquil";
   const { dow, hour } = todayIn(tz);
-  const greeting = hour < 12 ? "Good morning" : hour < 19 ? "Good afternoon" : "Good evening";
+  const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
   const staleMs = (company.data?.position_stale_s ?? 120) * 1000;
 
   const activeStudents = (students.data ?? []).filter((s) => s.status === "active");
@@ -63,35 +62,35 @@ export default async function OverviewPage() {
   const onRun = live.filter((p: { on_run: boolean }) => p.on_run);
 
   const steps: { done: boolean; label: string; hint: string; href: string; icon: IconName }[] = [
-    { done: !!company.data?.name && company.data.name !== "My Transport Company", label: "Name your company", hint: "Parents see it in their app.", href: "/dashboard/settings", icon: "settings" },
-    { done: (schoolPins.data?.length ?? 0) > 0, label: "Add a school, with its pin", hint: "Where the routes start or end.", href: "/dashboard/schools", icon: "school" },
-    { done: (buses.data?.length ?? 0) > 0 && (drivers.data?.length ?? 0) > 0, label: "Add buses and drivers", hint: "Plate, capacity, who drives it.", href: "/dashboard/fleet", icon: "bus" },
-    { done: activeStudents.length > 0 && noHome === 0, label: "Add students and pin their homes", hint: "The home pin is where the bus stops.", href: "/dashboard/students", icon: "home" },
-    { done: activeStudents.length > 0 && noGuardian === 0, label: "Add each student's guardians", hint: "Who gets the alerts.", href: "/dashboard/students", icon: "users" },
-    { done: (stops.data?.length ?? 0) > 0, label: "Build a route", hint: "Pick the students and their order.", href: "/dashboard/routes", icon: "route" },
+    { done: !!company.data?.name && company.data.name !== "My Transport Company", label: "Pon el nombre de tu empresa", hint: "Las familias lo ven en su página.", href: "/dashboard/settings", icon: "settings" },
+    { done: (schoolPins.data?.length ?? 0) > 0, label: "Agrega un colegio y márcalo en el mapa", hint: "Donde empiezan o terminan las rutas.", href: "/dashboard/schools", icon: "school" },
+    { done: (buses.data?.length ?? 0) > 0 && (drivers.data?.length ?? 0) > 0, label: "Agrega buses y conductores", hint: "Placa, asientos y quién lo maneja.", href: "/dashboard/fleet", icon: "bus" },
+    { done: activeStudents.length > 0 && noHome === 0, label: "Agrega a los niños y marca sus casas", hint: "El bus para donde está la marca.", href: "/dashboard/students", icon: "home" },
+    { done: activeStudents.length > 0 && noGuardian === 0, label: "Agrega a los familiares de cada niño", hint: "Quiénes reciben los avisos.", href: "/dashboard/students", icon: "users" },
+    { done: (stops.data?.length ?? 0) > 0, label: "Arma una ruta", hint: "Elige a los niños y el orden de paradas.", href: "/dashboard/routes", icon: "route" },
   ];
   const stepsDone = steps.filter((s) => s.done).length;
 
   const stats: { label: string; value: string; sub: string; icon: IconName; tone: string; href: string }[] = [
-    { label: "Buses on a run", value: String(onRun.length), sub: `${live.length} reporting, ${(buses.data ?? []).filter((b) => b.status === "active").length} in service`, icon: "bus", tone: "yellow", href: "/dashboard/map" },
-    { label: "Runs today", value: String(today.length), sub: today.length ? `first at ${timeLabel(today[0].time) ?? "—"}` : "nothing scheduled today", icon: "calendar", tone: "busy", href: "/dashboard/runs" },
-    { label: "Riding today", value: String(ridingToday.size), sub: `of ${activeStudents.length} students`, icon: "student", tone: "go", href: "/dashboard/runs" },
-    { label: "Need attention", value: String(noHome + noGuardian), sub: noHome + noGuardian === 0 ? "every student is set up" : `${noHome} without a home pin · ${noGuardian} without a guardian`, icon: "shield", tone: noHome + noGuardian ? "stop" : "go", href: "/dashboard/students?filter=incomplete" },
+    { label: "Buses en ruta", value: String(onRun.length), sub: `${live.length} con señal, ${(buses.data ?? []).filter((b) => b.status === "active").length} en servicio`, icon: "bus", tone: "yellow", href: "/dashboard/map" },
+    { label: "Recorridos hoy", value: String(today.length), sub: today.length ? `el primero a las ${timeLabel(today[0].time) ?? "—"}` : "nada programado hoy", icon: "calendar", tone: "busy", href: "/dashboard/runs" },
+    { label: "Viajan hoy", value: String(ridingToday.size), sub: `de ${activeStudents.length} niños`, icon: "student", tone: "go", href: "/dashboard/runs" },
+    { label: "Por completar", value: String(noHome + noGuardian), sub: noHome + noGuardian === 0 ? "todos los niños están completos" : `${noHome} sin casa en el mapa · ${noGuardian} sin familiar`, icon: "shield", tone: noHome + noGuardian ? "stop" : "go", href: "/dashboard/students?filter=incomplete" },
   ];
 
   return (
     <section>
       <div className="bt-page-head bt-in">
         <div>
-          <div className="bt-eyebrow">{company.data?.name ?? "Your company"}</div>
+          <div className="bt-eyebrow">{company.data?.name ?? "Tu empresa"}</div>
           <h1 className="bt-h1" style={{ marginTop: 6 }}>{greeting} 👋</h1>
           <p>
             {today.length === 0
-              ? "No runs are scheduled today."
-              : `${today.length} run${today.length === 1 ? "" : "s"} today, carrying ${ridingToday.size} student${ridingToday.size === 1 ? "" : "s"}.`}
+              ? "Hoy no hay recorridos programados."
+              : `${today.length} recorrido${today.length === 1 ? "" : "s"} hoy, con ${ridingToday.size} niño${ridingToday.size === 1 ? "" : "s"}.`}
           </p>
         </div>
-        <Link href="/dashboard/map" className="bt-btn"><Icon name="map" size={17} /> Open live map</Link>
+        <Link href="/dashboard/map" className="bt-btn"><Icon name="map" size={17} /> Ver el mapa en vivo</Link>
       </div>
 
       <div className="bt-stats">
@@ -110,14 +109,14 @@ export default async function OverviewPage() {
       <div className="bt-overview-grid" style={{ display: "grid", gridTemplateColumns: stepsDone < steps.length ? "minmax(0,1.5fr) minmax(280px,1fr)" : "1fr", gap: 16, marginTop: 18 }}>
         <div className="bt-card bt-in bt-in-3" style={{ overflow: "hidden" }}>
           <div className="bt-card-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12 }}>
-            <h2 className="bt-h2">Today&apos;s runs</h2>
-            <Link href="/dashboard/runs" className="bt-muted" style={{ fontSize: 13 }}>See the day →</Link>
+            <h2 className="bt-h2">Recorridos de hoy</h2>
+            <Link href="/dashboard/runs" className="bt-muted" style={{ fontSize: 13 }}>Ver el día →</Link>
           </div>
           {today.length === 0 ? (
             <div style={{ padding: "22px 22px 30px", textAlign: "center" }}>
               <div className="bt-tile yellow" style={{ margin: "0 auto 10px" }}><Icon name="calendar" /></div>
-              <div style={{ fontWeight: 650 }}>No runs today</div>
-              <div className="bt-muted" style={{ fontSize: 13.5, marginTop: 4 }}>Runs come from each route&apos;s days and times.</div>
+              <div style={{ fontWeight: 650 }}>Hoy no hay recorridos</div>
+              <div className="bt-muted" style={{ fontSize: 13.5, marginTop: 4 }}>Salen de los días y horas de cada ruta.</div>
             </div>
           ) : (
             <div className="bt-list">
@@ -125,11 +124,11 @@ export default async function OverviewPage() {
                 <Link key={t.routeId + t.leg} href={`/dashboard/routes/${t.routeId}`} className="bt-row bt-linkrow" style={{ gridTemplateColumns: "72px minmax(0,1fr) auto auto" }}>
                   <span className="bt-num" style={{ fontSize: 15 }}>{timeLabel(t.time) ?? "—"}</span>
                   <span style={{ minWidth: 0 }}>
-                    <span style={{ display: "block", fontWeight: 650 }}>{t.route}{t.academy && <span className="bt-chip" style={{ marginLeft: 8 }}>Academy</span>}</span>
-                    <span className="bt-muted" style={{ fontSize: 12.5 }}>{LEG_LABEL[t.leg]} · {t.riders} student{t.riders === 1 ? "" : "s"}</span>
+                    <span style={{ display: "block", fontWeight: 650 }}>{t.route}{t.academy && <span className="bt-chip" style={{ marginLeft: 8 }}>Academia</span>}</span>
+                    <span className="bt-muted" style={{ fontSize: 12.5 }}>{LEG_LABEL[t.leg]} · {t.riders} niño{t.riders === 1 ? "" : "s"}</span>
                   </span>
-                  {t.plate ? <span className="bt-plate">{t.plate}</span> : <span className="bt-chip stop">No bus</span>}
-                  <span className={`bt-chip ${t.leg === "to_school" ? "yellow" : "busy"}`}>{t.leg === "to_school" ? "AM" : "PM"}</span>
+                  {t.plate ? <span className="bt-plate">{t.plate}</span> : <span className="bt-chip stop">Sin bus</span>}
+                  <span className={`bt-chip ${t.leg === "to_school" ? "yellow" : "busy"}`}>{t.leg === "to_school" ? "Ida" : "Regreso"}</span>
                 </Link>
               ))}
             </div>
@@ -140,7 +139,7 @@ export default async function OverviewPage() {
           <div className="bt-card bt-in bt-in-4" style={{ overflow: "hidden" }}>
             <div className="bt-card-pad" style={{ paddingBottom: 6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <h2 className="bt-h2">Get the buses rolling</h2>
+                <h2 className="bt-h2">Pon los buses en marcha</h2>
                 <span className="bt-num bt-muted" style={{ fontSize: 13 }}>{stepsDone}/{steps.length}</span>
               </div>
               <div style={{ height: 6, borderRadius: 99, background: "#ece9e1", marginTop: 12, overflow: "hidden" }}>

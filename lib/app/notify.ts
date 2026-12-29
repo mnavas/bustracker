@@ -1,7 +1,8 @@
 /* Parent alerts. Every alert is a `notification` row (channel "inapp"): the parent
    app and the /familia page read them as their feed and show new ones as they
-   arrive. Push to closed phones (FCM/APNs) can later send the same rows. */
+   arrive. The same alert goes to closed phones through Web Push (push.ts). */
 
+import { pushAll } from "@/lib/app/push";
 import { company, db, firstName, localNow, type Company } from "@/lib/app/core";
 
 export type AlertKind =
@@ -16,6 +17,8 @@ const OPTIONAL: Partial<Record<AlertKind, keyof Company>> = {
 };
 /** Not worth waking anyone during quiet hours. */
 const QUIET_SKIPS: AlertKind[] = ["bus_approaching", "run_started"];
+/** A child may not be where they should. Someone in the family always hears these. */
+const SAFETY: AlertKind[] = ["child_missed", "incident"];
 
 function inQuietHours(c: Company) {
   if (!c.quiet_hours_start || !c.quiet_hours_end) return false;
@@ -44,8 +47,11 @@ export async function alert(
     supa.from("student").select("id, name").in("id", opts.studentIds),
   ]);
   const nameOf = new Map((kids ?? []).map((k) => [k.id, firstName(k.name)]));
-  const rows = (links ?? [])
-    .filter((l) => (l.notify || kind === "absence_ack") && (l.guardian as unknown as { status: string } | null)?.status === "active")
+  const active = (links ?? []).filter((l) => (l.guardian as unknown as { status: string } | null)?.status === "active");
+  // Everyone in the family turned alerts off: a safety alert still goes to all of them.
+  const nobody = (sid: string) => SAFETY.includes(kind) && !active.some((l) => l.student_id === sid && l.notify);
+  const rows = active
+    .filter((l) => l.notify || kind === "absence_ack" || nobody(l.student_id))
     .filter((l) => !opts.only || opts.only.includes(l.guardian_id))
     .map((l) => {
       const t = opts.text(nameOf.get(l.student_id) ?? "Tu hijo/a");
@@ -55,6 +61,14 @@ export async function alert(
         title: t.title, body: t.body, payload: opts.payload ?? null,
       };
     });
-  if (rows.length) await supa.from("notification").insert(rows);
+  if (!rows.length) return 0;
+  const { error } = await supa.from("notification").insert(rows);
+  if (error) console.error("alert not saved:", kind, error.message);
+  if (kind !== "absence_ack") {
+    void pushAll(rows.map((r) => ({
+      guardian_id: r.guardian_id, title: r.title, body: r.body, tag: `${r.kind}-${r.student_id}-${r.run_id ?? ""}`,
+      urgent: !QUIET_SKIPS.includes(kind),
+    })));
+  }
   return rows.length;
 }

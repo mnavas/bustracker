@@ -71,10 +71,10 @@ export default function MapPicker({
         <Icon name="pin" size={14} />
         {pos ? (
           <span>
-            Pin at <span className="mono">{pos[0]}, {pos[1]}</span>. Drag it to adjust.
+            Marcado en <span className="mono">{pos[0]}, {pos[1]}</span>. Arrastra la marca para ajustarla.
           </span>
         ) : (
-          <span>Click the map where the {kind === "home" ? "bus should stop for this child" : "school is"}.</span>
+          <span>Toca en el mapa {kind === "home" ? "donde debe parar el bus para este niño" : "donde está el colegio"}.</span>
         )}
       </div>
     </div>

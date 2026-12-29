@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.3.0 — 2026-12-28 · Seen by a person
+
+**Update if you run an earlier version: it closes doors that were open.** Run `./bustracker backup`,
+then `./bustracker update`. Phone apps already installed keep working.
+
+### Security
+- **The database admin (port 3001) answered to the whole network without a password**, with every
+  child's name and home. Now it answers only on the server itself.
+- A signed-in parent could replace files, and anyone could list them. Only the office can now.
+- An email with `_` or `%` could match another family's account when signing in or resetting a password.
+- Password guessing is slowed, on the families' page and on the dashboard.
+- A notice about a child feeling unwell sent its note to every family on the bus. Only the office reads it now.
+- Next.js and the other parts updated: no known vulnerabilities in what runs.
+
+### The GPS no longer speaks for a person
+- When the bus stops at a home, the family hears **El bus paró en tu casa**. **Ana subió al bus** and
+  **Ana llegó a casa** are sent only when a person says so.
+- The families' page asks **¿Ana ya está en casa?** *No ha llegado* shows the office's phone and tells the office.
+- Ending a run names everyone in doubt: children marked by the GPS alone, never marked, or who couldn't
+  be left at home. Before, only those still "on the bus" were.
+- Safety alerts reach someone in the family even if all of them turned alerts off.
+
+### New
+- **The companion's page** (`/acompanante`): the list of children in any phone browser. It works through
+  dead zones, and can start and end a run without the driver app.
+- **Alerts with the page closed** on `/familia`, when the server has HTTPS.
+- **`./bustracker https <domain>`**: certificate, renewal, and the other ports closed.
+- **Hoy** refreshes itself: runs that haven't left, children in doubt, notices to settle, reopen a run.
+- **Reportes** and a printable **Registro** of each run, and a file for Excel. The page was empty until now.
+- **Días sin bus**: holidays, for all schools or one.
+- **Importar de Excel**: paste a class list.
+- The dashboard is in Spanish, with a [guide in Spanish](docs/guia.md).
+
+### Fixed
+- **`restore` said it worked and changed nothing** on a server with data. It is new: database and files in
+  one file, all or nothing, with a copy of what you had. `backup` saves the files too.
+- The bus's trail was never deleted, though Settings said so. It is now, after the days you choose.
+- Runs nobody ended stayed open forever. The system closes them and names who was left open.
+- New installs came with an invented child and school. They start empty, and the update removes them if you
+  never used them.
+- Pressing Start twice, or sending the same notice twice, no longer makes two.
+
 ## 0.2.1 — 2026-12-25 · Nobody left unaccounted for
 
 Safety fixes for the end of a run. Update with `./bustracker update`.
@@ -42,7 +84,7 @@ Safety fixes for the end of a run. Update with `./bustracker update`.
 - **Email for parents:** the install asks for it (step 5), and `./bustracker set-email` adds or
   changes it later. Parents can reset a forgotten password with an emailed code.
 - **The phone API** for the apps and the parent page: [docs/app-api.md](docs/app-api.md). New
-  guide: [docs/phones.md](docs/phones.md).
+  guide: `docs/phones.md` (now [docs/guia.md](docs/guia.md)).
 
 ### Changed
 - **Ports:** the install takes the next free port when 3000, 8000, 3001 or 8443 is in use, saves

@@ -21,5 +21,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/pair", "/api/health", "/api/driver/:path*", "/api/family/:path*"],
+  matcher: ["/api/pair", "/api/health", "/api/driver/:path*", "/api/family/:path*", "/api/companion/:path*"],
 };

@@ -9,8 +9,8 @@ import { Icon, type IconName } from "@/components/brand";
 
 export function SubmitButton({
   children,
-  pending: pendingLabel = "Saving…",
-  done = "Saved",
+  pending: pendingLabel = "Guardando…",
+  done = "Guardado",
   icon,
   ghost = false,
   className = "",
@@ -50,7 +50,7 @@ export function SubmitButton({
   );
 }
 
-export function PrintButton({ label = "Print" }: { label?: string }) {
+export function PrintButton({ label = "Imprimir" }: { label?: string }) {
   return (
     <button type="button" className="bt-btn-ghost bt-no-print" onClick={() => window.print()}>
       <Icon name="print" size={16} /> {label}

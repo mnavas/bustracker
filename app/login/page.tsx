@@ -9,11 +9,11 @@ import { BusMark, Icon } from "@/components/brand";
 function friendly(message: string): string {
   const m = message.toLowerCase();
   if (m.includes("invalid login") || m.includes("invalid credentials"))
-    return "That email and password don't match. Check for typos, or ask whoever set up BusTracker to reset it.";
-  if (m.includes("email not confirmed")) return "This account hasn't been confirmed yet.";
+    return "El correo y la contraseña no coinciden. Revísalos, o pide ayuda a quien instaló BusTracker.";
+  if (m.includes("email not confirmed")) return "Esta cuenta todavía no está confirmada.";
   if (m.includes("fetch") || m.includes("network") || m.includes("load failed"))
-    return "Can't reach the BusTracker server. Is it running? (./bustracker status)";
-  if (m.includes("rate") || m.includes("too many")) return "Too many tries. Wait a minute and try again.";
+    return "No se puede conectar con el servidor. ¿Está encendido? (./bustracker status)";
+  if (m.includes("rate") || m.includes("too many")) return "Demasiados intentos. Espera un minuto.";
   return message;
 }
 
@@ -24,7 +24,7 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(
     params.get("denied")
-      ? "This account can't open the company dashboard. Sign in with an admin account."
+      ? "Esta cuenta no puede abrir el panel de la empresa. Entra con una cuenta de administrador."
       : null
   );
   const [loading, setLoading] = useState(false);
@@ -56,11 +56,11 @@ function LoginForm() {
   return (
     <form onSubmit={onSubmit} style={{ display: "grid", gap: 16, marginTop: 26 }}>
       <label className="bt-field">
-        <span>Email</span>
+        <span>Correo</span>
         <input className="bt-input" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       <label className="bt-field">
-        <span>Password</span>
+        <span>Contraseña</span>
         <input className="bt-input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
 
@@ -79,20 +79,20 @@ function LoginForm() {
       )}
 
       <button className="bt-btn" type="submit" disabled={loading} style={{ padding: "13px 16px", fontSize: 15, marginTop: 4 }}>
-        {loading ? "Signing in…" : <>Sign in <Icon name="arrow" size={17} /></>}
+        {loading ? "Entrando…" : <>Entrar <Icon name="arrow" size={17} /></>}
       </button>
       <p className="bt-muted" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.5 }}>
-        Forgot it? On the server, run <code>./bustracker add-admin</code> to create a new admin account.
+        ¿La olvidaste? En el servidor, <code>./bustracker add-admin</code> crea otra cuenta de administrador.
       </p>
     </form>
   );
 }
 
 const STOPS = [
-  { name: "Ana", state: "Dropped at school" },
-  { name: "Mateo", state: "On board" },
-  { name: "Lucía", state: "Bus 3 min away" },
-  { name: "Tomás", state: "Next" },
+  { name: "Ana", state: "En el colegio" },
+  { name: "Mateo", state: "En el bus" },
+  { name: "Lucía", state: "El bus llega en 3 min" },
+  { name: "Tomás", state: "Sigue" },
 ];
 
 /** The morning scene: one route, the bus moving stop to stop. */
@@ -104,12 +104,12 @@ function Scene() {
   }, []);
   return (
     <div style={{ position: "relative", zIndex: 1, width: "100%", maxWidth: 470 }}>
-      <div className="bt-eyebrow" style={{ color: "var(--accent)" }}>Self-hosted school transport</div>
+      <div className="bt-eyebrow" style={{ color: "var(--accent)" }}>Transporte escolar</div>
       <h2 className="bt-display" style={{ fontSize: "clamp(28px, 3.1vw, 40px)", lineHeight: 1.1, margin: "12px 0 14px", color: "#fff" }}>
-        Every child on board,<br />every parent at ease.
+        Alguien vio subir<br />a cada niño.
       </h2>
       <p style={{ color: "var(--street-muted)", fontSize: 15.5, lineHeight: 1.6, margin: 0, maxWidth: 410 }}>
-        Watch every bus live. Parents get a heads-up as the bus nears their home, and know when their child is on board and dropped off.
+        Mira cada bus en vivo. Las familias saben cuándo está cerca, y una persona confirma quién sube y quién llega a casa.
       </p>
 
       <div
@@ -120,7 +120,7 @@ function Scene() {
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
-            <span style={{ color: "var(--accent)" }}><Icon name="route" size={17} /></span> Route A · to school
+            <span style={{ color: "var(--accent)" }}><Icon name="route" size={17} /></span> Ruta A · ida
           </span>
           <span className="bt-plate" style={{ transform: "scale(.9)" }}>GAB-1234</span>
         </div>
@@ -149,7 +149,7 @@ function Scene() {
         </div>
         <div style={{ display: "grid", gap: 2, marginTop: 14 }}>
           {STOPS.map((s, i) => {
-            const state = i < step ? (i === 0 ? s.state : "On board") : i === step ? "Bus 3 min away" : "Next";
+            const state = i < step ? (i === 0 ? s.state : "En el bus") : i === step ? "El bus llega en 3 min" : "Sigue";
             const tone = i < step ? "#4fd197" : i === step ? "var(--accent)" : "var(--street-muted)";
             return (
               <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 4px", fontSize: 14 }}>
@@ -169,7 +169,7 @@ function Scene() {
         }}
       >
         <span style={{ color: "var(--accent)" }}><Icon name="bell" size={17} /></span>
-        <span><strong>Lucía&apos;s bus is 3 minutes away.</strong> <span style={{ color: "var(--street-muted)" }}>— to her family</span></span>
+        <span><strong>El bus de Lucía llega en 3 minutos.</strong> <span style={{ color: "var(--street-muted)" }}>aviso a su familia</span></span>
       </div>
     </div>
   );
@@ -190,7 +190,7 @@ export default function LoginPage() {
               <h1 className="bt-display" style={{ fontSize: 24, margin: 0 }}>
                 Bus<span style={{ color: "var(--accent-strong)" }}>Tracker</span>
               </h1>
-              <div className="bt-muted" style={{ fontSize: 13.5 }}>Company dashboard</div>
+              <div className="bt-muted" style={{ fontSize: 13.5 }}>Panel de la empresa</div>
             </div>
           </div>
           <Suspense>

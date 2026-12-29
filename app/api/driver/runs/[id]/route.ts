@@ -1,5 +1,5 @@
-import { body, db, driverDevice, fail, ok, validPoint, wkt } from "@/lib/app/core";
-import { alert } from "@/lib/app/notify";
+import { body, db, driverDevice, fail, ok, validPoint } from "@/lib/app/core";
+import { reportIncident } from "@/lib/app/incidents";
 import { board, endRun, ingest, ownRun, runDetail, stopAction, type Fix, type Leg } from "@/lib/app/runs";
 
 export const runtime = "nodejs";
@@ -21,12 +21,6 @@ export async function GET(req: Request, ctx: Ctx) {
   if ("error" in l) return l.error;
   return ok({ run: await runDetail(l.run.id) });
 }
-
-const INCIDENTS = ["breakdown", "accident", "traffic_delay", "road_closure", "medical", "other"];
-const INCIDENT_TEXT: Record<string, string> = {
-  breakdown: "El bus tuvo una avería", accident: "El bus tuvo un percance", traffic_delay: "El bus va con retraso por tráfico",
-  road_closure: "El bus toma otro camino por un cierre de vía", medical: "Hubo una situación médica en el bus", other: "Aviso del bus",
-};
 
 /**
  * POST /api/driver/runs/:id  { action, ... }
@@ -62,24 +56,12 @@ export async function POST(req: Request, ctx: Ctx) {
     }
     case "stop": {
       if (!live) return fail("not_allowed", "Este recorrido ya terminó.");
-      const done = await stopAction(run.id, leg, String(b.student_id ?? ""), String(b.do ?? ""), c.timezone);
+      const done = await stopAction(run.id, leg, String(b.student_id ?? ""), String(b.do ?? ""), c.timezone, "driver", b.at);
       if (!done) return fail("invalid", "No encontramos a ese estudiante en este recorrido.");
       return ok({ run: await runDetail(run.id) });
     }
     case "incident": {
-      const kind = INCIDENTS.includes(String(b.kind)) ? String(b.kind) : "other";
-      const note = typeof b.note === "string" ? b.note.trim().slice(0, 500) : null;
-      await db().from("incident").insert({
-        run_id: run.id, driver_id: l.dev.driver_id, kind, note: note || null,
-        geog: validPoint(b.lat, b.lng) ? wkt({ lat: b.lat as number, lng: b.lng as number }) : null,
-      });
-      // Parents of the children still on this run hear about it.
-      const { data: kids } = await db().from("run_stop").select("student_id, status").eq("run_id", run.id);
-      const affected = (kids ?? []).filter((k) => ["pending", "approaching", "onboard"].includes(k.status)).map((k) => k.student_id);
-      await alert(kind === "traffic_delay" || kind === "road_closure" ? "run_delayed" : "incident", {
-        runId: run.id, studentIds: affected,
-        text: () => ({ title: INCIDENT_TEXT[kind], body: note ? `Nota del conductor: ${note}` : "La empresa está al tanto. Te avisamos de cualquier cambio." }),
-      });
+      await reportIncident(run.id, l.dev.driver_id, String(b.kind), b.note, validPoint(b.lat, b.lng) ? { lat: b.lat as number, lng: b.lng as number } : null);
       return ok({ run: await runDetail(run.id) });
     }
     case "end": {

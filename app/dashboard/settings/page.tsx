@@ -50,7 +50,7 @@ type Company = {
   name: string; contact: string | null; timezone: string;
   approach_radius_m: number; approach_eta_min: number; arrival_radius_m: number; arrival_dwell_s: number; position_stale_s: number;
   notify_on_approach: boolean; notify_on_board: boolean; notify_on_drop: boolean; notify_on_run_start: boolean;
-  quiet_hours_start: string | null; quiet_hours_end: string | null; require_guardian_accounts: boolean; trail_retention_days: number;
+  quiet_hours_start: string | null; quiet_hours_end: string | null; trail_retention_days: number;
 };
 
 export default async function SettingsPage() {
@@ -61,8 +61,8 @@ export default async function SettingsPage() {
     <section>
       <div className="bt-page-head bt-in">
         <div>
-          <h1 className="bt-h1">Settings</h1>
-          <p>How your company works, and when parents hear from you.</p>
+          <h1 className="bt-h1">Ajustes</h1>
+          <p>Cómo trabaja tu empresa y cuándo se avisa a las familias.</p>
         </div>
       </div>
 
@@ -70,65 +70,59 @@ export default async function SettingsPage() {
         <div role="alert" className="bt-in" style={{ display: "flex", gap: 10, background: "var(--stop-soft)", color: "#8f2a2a", borderRadius: 12, padding: "12px 14px", fontSize: 13.5, lineHeight: 1.5, marginBottom: 16 }}>
           <span style={{ marginTop: 2 }}><Icon name="signal" size={16} /></span>
           <span>
-            <strong>Phones can&apos;t reach this server address</strong> (<code>{APP_URL}</code>): it only works on this computer, so the
-            driver and parent apps won&apos;t connect. On the server, run <code>./bustracker hostname</code>, put the network address in{" "}
-            <code>.env</code>, and run <code>./bustracker update</code>.
+            <strong>Los teléfonos no pueden abrir esta dirección</strong> (<code>{APP_URL}</code>): solo funciona en esta computadora. Conductores, acompañantes y
+            familias no podrán entrar. En el servidor, usa <code>./bustracker hostname</code> para ver la dirección de tu red, o{" "}
+            <code>./bustracker https tu-dominio.com</code> para entrar desde internet.
           </span>
         </div>
       )}
 
       <form action={updateCompany} className="bt-card bt-in bt-in-1" style={{ overflow: "hidden" }}>
-        <Group icon="settings" title="Your company" hint="Parents see this name in their app.">
+        <Group icon="settings" title="Tu empresa" hint="Las familias ven este nombre.">
           <div className="bt-2col">
-            <label className="bt-field"><span>Company name</span><input className="bt-input" name="name" defaultValue={c.name ?? ""} required /></label>
-            <label className="bt-field"><span>Contact</span><input className="bt-input" name="contact" defaultValue={c.contact ?? ""} placeholder="Phone parents can call" /></label>
+            <label className="bt-field"><span>Nombre de la empresa</span><input className="bt-input" name="name" defaultValue={c.name ?? ""} required /></label>
+            <label className="bt-field"><span>Teléfono de la oficina</span><input className="bt-input" name="contact" defaultValue={c.contact ?? ""} placeholder="El que las familias pueden llamar" /></label>
             <label className="bt-field">
-              <span>Time zone</span>
+              <span>Zona horaria</span>
               <input className="bt-input mono" name="timezone" defaultValue={c.timezone ?? "America/Guayaquil"} list="tz" />
               <datalist id="tz">
                 {["America/Guayaquil", "America/Bogota", "America/Lima", "America/Mexico_City", "America/Santiago", "America/Argentina/Buenos_Aires", "Europe/Madrid"].map((z) => <option key={z} value={z} />)}
               </datalist>
-              <small>Decides what &ldquo;today&rdquo; is for schedules.</small>
+              <small>Decide qué día es “hoy” en los horarios.</small>
             </label>
           </div>
         </Group>
 
-        <Group icon="bell" title="Alerts to parents" hint="What families are told about their own child. Sent by the parent app (v0.3).">
-          <Toggle name="notify_on_run_start" checked={c.notify_on_run_start ?? true} label="The run has started" hint="When the bus sets off on a run their child rides." />
-          <Toggle name="notify_on_approach" checked={c.notify_on_approach ?? true} label="The bus is getting close" hint="A heads-up a few minutes before it reaches their home." />
-          <Toggle name="notify_on_board" checked={c.notify_on_board ?? true} label="Their child is on board" hint="When the bus leaves their stop with the child." />
-          <Toggle name="notify_on_drop" checked={c.notify_on_drop ?? true} label="Their child was dropped off" hint="At school in the morning, at home in the afternoon." />
+        <Group icon="bell" title="Avisos a las familias" hint="Qué se cuenta a cada familia, solo de sus propios niños. Los avisos de seguridad (no subió, entrega sin confirmar) se envían siempre.">
+          <Toggle name="notify_on_run_start" checked={c.notify_on_run_start ?? true} label="El bus salió" hint="Cuando empieza un recorrido en el que viaja su niño." />
+          <Toggle name="notify_on_approach" checked={c.notify_on_approach ?? true} label="El bus está cerca" hint="Unos minutos antes de llegar a su casa." />
+          <Toggle name="notify_on_board" checked={c.notify_on_board ?? true} label="Su niño subió" hint="Cuando el conductor o el acompañante lo confirma, o el bus para en su casa." />
+          <Toggle name="notify_on_drop" checked={c.notify_on_drop ?? true} label="Su niño llegó" hint="Al colegio en la mañana, a casa en la tarde." />
           <div className="bt-2col" style={{ maxWidth: 420 }}>
-            <label className="bt-field"><span>Quiet from</span><input className="bt-input mono" type="time" name="quiet_hours_start" defaultValue={c.quiet_hours_start?.slice(0, 5) ?? ""} /></label>
-            <label className="bt-field"><span>until</span><input className="bt-input mono" type="time" name="quiet_hours_end" defaultValue={c.quiet_hours_end?.slice(0, 5) ?? ""} /></label>
+            <label className="bt-field"><span>Silencio desde</span><input className="bt-input mono" type="time" name="quiet_hours_start" defaultValue={c.quiet_hours_start?.slice(0, 5) ?? ""} /></label>
+            <label className="bt-field"><span>hasta</span><input className="bt-input mono" type="time" name="quiet_hours_end" defaultValue={c.quiet_hours_end?.slice(0, 5) ?? ""} /></label>
           </div>
-          <small className="bt-muted" style={{ fontSize: 12.5, marginTop: -6 }}>No alerts during these hours. Leave empty for none.</small>
+          <small className="bt-muted" style={{ fontSize: 12.5, marginTop: -6 }}>En estas horas no se envía “el bus salió” ni “el bus está cerca”. Vacío: sin silencio.</small>
         </Group>
 
-        <Group icon="home" title="Near home" hint="How close the bus must be to a child's home pin for each alert and for attendance.">
+        <Group icon="home" title="Cerca de casa" hint="A qué distancia de la casa se avisa y se anota la parada.">
           <div className="bt-2col">
-            <Num name="approach_radius_m" label="“Getting close” within" unit="metres" value={c.approach_radius_m ?? 800} hint="Distance that triggers the heads-up." min={100} />
-            <Num name="approach_eta_min" label="or about" unit="minutes away" value={c.approach_eta_min ?? 5} hint="Whichever happens first." min={1} />
-            <Num name="arrival_radius_m" label="“At the stop” within" unit="metres" value={c.arrival_radius_m ?? 60} hint="Close enough to count as at the home." min={10} />
-            <Num name="arrival_dwell_s" label="for at least" unit="seconds" value={c.arrival_dwell_s ?? 15} hint="So driving past doesn't count as stopping." min={0} />
+            <Num name="approach_radius_m" label="“Está cerca” a menos de" unit="metros" value={c.approach_radius_m ?? 800} hint="Distancia que dispara el aviso." min={100} />
+            <Num name="approach_eta_min" label="o a unos" unit="minutos" value={c.approach_eta_min ?? 5} hint="Lo que pase primero." min={1} />
+            <Num name="arrival_radius_m" label="“Paró en la casa” a menos de" unit="metros" value={c.arrival_radius_m ?? 60} hint="Lo bastante cerca para contar como parada." min={10} />
+            <Num name="arrival_dwell_s" label="durante al menos" unit="segundos" value={c.arrival_dwell_s ?? 15} hint="Para que pasar de largo no cuente." min={0} />
           </div>
         </Group>
 
-        <Group icon="shield" title="Privacy" hint="Children's data stays on your server. These control what's kept and who can see it.">
-          <Toggle
-            name="require_guardian_accounts"
-            checked={c.require_guardian_accounts ?? true}
-            label="Parents need a verified account"
-            hint="Recommended. Nobody sees a child's bus without signing in with the email you registered for them."
-          />
+        <Group icon="shield" title="Privacidad" hint="Los datos de los niños se quedan en tu servidor. Aquí decides cuánto se guardan.">
           <div className="bt-2col">
-            <Num name="trail_retention_days" label="Keep bus trails for" unit="days" value={c.trail_retention_days ?? 30} hint="Older GPS trails are deleted." min={1} />
-            <Num name="position_stale_s" label="“No signal” after" unit="seconds" value={c.position_stale_s ?? 120} hint="A bus that hasn't reported this long shows as faded." min={30} />
+            <Num name="trail_retention_days" label="Guardar los trayectos" unit="días" value={c.trail_retention_days ?? 30} hint="Los trayectos GPS más antiguos se borran solos. El registro de quién subió y bajó se conserva." min={1} />
+            <Num name="position_stale_s" label="“Sin señal” después de" unit="segundos" value={c.position_stale_s ?? 120} hint="El bus sale en gris si no reporta en este tiempo." min={30} />
           </div>
         </Group>
 
         <div style={{ padding: "16px 22px", background: "var(--field)", borderTop: "1px solid var(--border)" }}>
-          <SubmitButton icon="check" done="Settings saved">Save settings</SubmitButton>
+          <SubmitButton icon="check" pending="Guardando…" done="Guardado">Guardar</SubmitButton>
         </div>
       </form>
     </section>

@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BusTracker — Self-hosted school-bus tracking &amp; parent alerts</title>
-  <meta name="description" content="Self-hosted, door-to-door school-bus tracking, automatic attendance and parent alerts. One install = one transport company. Parents see their child's bus live; pickups and drop-offs are recorded by the bus's distance to each home." />
+  <title>BusTracker: quién subió y quién bajó del bus escolar</title>
+  <meta name="description" content="Para empresas pequeñas de transporte escolar: el acompañante marca quién sube y quién baja, la familia lo ve al momento y la oficina guarda el registro. Gratis y de código abierto." />
+  <meta property="og:title" content="BusTracker: quién subió y quién bajó del bus escolar" />
+  <meta property="og:image" content="https://mnavas.github.io/bustracker/docs/screenshots/today.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -103,7 +105,14 @@
     .status b { display:block; font-family:'JetBrains Mono',monospace; color:var(--navy); font-size:.82rem; margin-bottom:.2rem; }
     .status .now { background:var(--navy); color:#c9d1ea; border-color:var(--navy); }
     .status .now b { color:var(--bus); }
+    .tagline { display:inline-block; font-weight:700; font-size:.84rem; padding:.25rem .7rem; border-radius:999px; margin-bottom:.8rem; }
+    .tagline.go { background:#d9f2e4; color:#0f6b43; } .tagline.gps { background:var(--bus-pale); color:#6b4e00; } .tagline.stop { background:#fbdedc; color:#8f2a2a; }
+    .phones { display:grid; grid-template-columns:1fr 1fr 1.35fr; gap:1.6rem; align-items:start; }
+    details { background:var(--white); border:1px solid #e7e2d6; border-radius:12px; padding:0 1.2rem; margin-bottom:.7rem; }
+    summary { cursor:pointer; padding:1rem 0; font-weight:600; color:var(--navy); }
+    details p { padding:0 0 1.1rem; color:var(--gray-600); } details a { color:#8a6400; font-weight:600; }
     @media (max-width:820px) {
+      .phones { grid-template-columns:1fr; }
       .nav-links { display:none; } .nav-hamburger { display:flex; }
       .cols-3, .cols-2, .steps, .support-grid, .shots { grid-template-columns:1fr; }
       .status { grid-template-columns:1fr 1fr; }
@@ -116,149 +125,77 @@
     <div class="wrap nav-inner">
       <a class="nav-brand" href="#top"><img class="mark" src="public/favicon.svg" alt="" width="32" height="32"><strong>Bus<em>Tracker</em></strong></a>
       <div class="nav-links">
-        <a href="#how">How it works</a>
-        <a href="#look">See it</a>
-        <a href="#features">Features</a>
-        <a href="#parents">For parents</a>
-        <a href="#support">Support</a>
+        <a href="#como">Cómo funciona</a>
+        <a href="#pantallas">Pantallas</a>
+        <a href="#preguntas">Preguntas</a>
+        <a href="https://github.com/mnavas/bustracker">GitHub</a>
         <a href="https://mnavas.github.io/">Developer</a>
-        <a class="btn btn-primary" href="https://github.com/mnavas/bustracker">Get the server</a>
+        <a class="btn btn-primary" href="mailto:warionv@gmail.com?subject=BusTracker">Probarlo en mi ruta</a>
       </div>
-      <button class="nav-hamburger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
+      <button class="nav-hamburger" id="burger" aria-label="Menú"><span></span><span></span><span></span></button>
     </div>
     <div class="nav-mobile" id="mobile">
-      <a href="#how">How it works</a>
-      <a href="#look">See it</a>
-      <a href="#features">Features</a>
-      <a href="#parents">For parents</a>
-      <a href="#support">Support</a>
+      <a href="#como">Cómo funciona</a>
+      <a href="#pantallas">Pantallas</a>
+      <a href="#preguntas">Preguntas</a>
+      <a href="https://github.com/mnavas/bustracker">GitHub</a>
       <a href="https://mnavas.github.io/">Developer</a>
-      <a href="https://github.com/mnavas/bustracker">Get the server →</a>
+      <a href="mailto:warionv@gmail.com?subject=BusTracker">Probarlo en mi ruta →</a>
     </div>
   </nav>
 
   <header class="hero" id="top">
     <div class="wrap">
-      <span class="pill">Self-hosted · one install = one company</span>
-      <h1>Every child on board, <em>every parent at ease.</em></h1>
-      <p class="lede">BusTracker is a self-hosted, door-to-door school-bus tracking platform. Parents watch their own child's bus live and get alerts as it approaches, when their child boards, and when they're dropped off — all driven by the bus's distance to each home.</p>
+      <h1>¿Mi hijo ya subió? <em>Que lo diga quien lo vio.</em></h1>
+      <p class="lede">BusTracker es para empresas pequeñas de transporte escolar. El acompañante marca en su teléfono quién sube y quién baja, la familia lo ve al momento y la oficina guarda el registro para el colegio.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/mnavas/bustracker">Get the server (free, open source)</a>
-        <a class="btn btn-outline" href="https://github.com/mnavas/bustracker/blob/main/docs/install.md">Read the install guide</a>
+        <a class="btn btn-primary" href="mailto:warionv@gmail.com?subject=BusTracker">Probarlo en mi ruta</a>
+        <a class="btn btn-outline" href="https://github.com/mnavas/bustracker/blob/main/docs/guia.md">Leer la guía</a>
       </div>
+      <p style="margin-top:1rem;font-size:.92rem;color:#aab4d4">Gratis y de código abierto. Los datos quedan en el servidor de tu empresa.</p>
     </div>
     <div class="hero-shot">
-      <span class="tag">Live map · v0.1</span>
-      <img src="docs/screenshots/map.webp" alt="The BusTracker live map: buses on a run, parked, or with no signal, next to the list of buses reporting." width="1440" height="900">
+      <img src="docs/screenshots/today.webp" alt="La página Hoy: cada recorrido con sus niños, quién confirmó a cada uno y qué hay que atender" width="1440" height="900">
     </div>
   </header>
 
-  <section id="pieces">
+  <section id="como">
     <div class="wrap">
       <div class="sec-head">
-        <h2>Three pieces, one company</h2>
-        <p>The company runs its own server. Drivers and parents use two dedicated apps that sync only to that server.</p>
-      </div>
-      <div class="grid cols-3">
-        <div class="card"><div class="ic">🖥️</div><h3>The server</h3><p>A one-command Docker install the transport company runs itself: the dashboard, database, live tracking and API. The company owns all of its data.</p></div>
-        <div class="card"><div class="ic">🚍</div><h3>Driver app</h3><p>Start a run and drive. The ordered home-by-home list, live location, and boarding/drop-off recording happen automatically — minimal taps.</p></div>
-        <div class="card"><div class="ic">📱</div><h3>Parent app</h3><p>Track your child's bus live, with a countdown to your home and push alerts on approach, boarding, and drop-off.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="how" class="alt">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2>Driven by distance to home</h2>
-        <p>Door-to-door: each child's home is the stop, and the bus's distance to it drives everything. No scanning, no badges, no manual roll-call.</p>
+        <h2>El GPS sabe dónde paró el bus, no quién subió</h2>
+        <p>Por eso cada estado dice de dónde sale.</p>
       </div>
       <div class="steps">
-        <div class="step"><div class="n">1</div><h3>Approaching</h3><p>As the bus nears a child's home, that child's parents get a heads-up alert so they can be ready.</p></div>
-        <div class="step"><div class="n">2</div><h3>On board</h3><p>When the bus reaches the home, the pickup is recorded automatically and the parent is notified their child is aboard.</p></div>
-        <div class="step"><div class="n">3</div><h3>Dropped off</h3><p>On the way home, reaching the door records the drop-off and alerts the parent — at home, or a different contracted destination.</p></div>
+        <div class="step"><span class="tagline go">Confirmado</span><h3>Alguien lo vio</h3><p>El acompañante, el conductor o la familia lo marcó. Solo entonces llega “Ana subió al bus”.</p></div>
+        <div class="step"><span class="tagline gps">Solo GPS</span><h3>El bus paró en la casa</h3><p>La familia recibe eso, y nada más, y se le pregunta: “¿Ana ya está en casa?”</p></div>
+        <div class="step"><span class="tagline stop">Sin confirmar</span><h3>Nadie lo marcó</h3><p>Al terminar el recorrido, la familia recibe el teléfono de la oficina y la oficina recibe el nombre.</p></div>
       </div>
     </div>
   </section>
 
-  <section id="look">
+  <section id="pantallas" class="alt">
     <div class="wrap">
-      <div class="sec-head">
-        <h2>The company dashboard</h2>
-        <p>Set up your schools, buses, children and routes once. BusTracker works out every run of the day.</p>
+      <div class="phones">
+        <figure class="shot"><img src="docs/screenshots/companion.webp" alt="La lista del acompañante: un botón grande por niño" loading="lazy" width="780" height="1500"><figcaption><b>Acompañante.</b> Un botón por niño, en el navegador de su teléfono. Sin señal, guarda las marcas y las envía después.</figcaption></figure>
+        <figure class="shot"><img src="docs/screenshots/family.webp" alt="La página de la familia pregunta si Ana ya está en casa" loading="lazy" width="780" height="1500"><figcaption><b>Familia.</b> Solo ve a sus niños. Avisa si hoy no viajan, y, si tu servidor tiene dominio propio, recibe los avisos con la página cerrada.</figcaption></figure>
+        <figure class="shot"><img src="docs/screenshots/record.webp" alt="El registro de un recorrido, con cada niño, sus horas y quién lo marcó" loading="lazy" width="1000" height="1100"><figcaption><b>Registro para el colegio.</b> Cada niño, a qué hora y quién lo marcó. Se imprime o se guarda en PDF.</figcaption></figure>
       </div>
-      <div class="shots">
-        <figure class="shot"><img src="docs/screenshots/route.webp" alt="A route: each leg's pick-up order with arrows, and numbered pins on a map" loading="lazy" width="1440" height="900"><figcaption><b>Routes in pick-up order.</b> Add children per leg and per day, move them with arrows, and see the order as numbered pins.</figcaption></figure>
-        <figure class="shot"><img src="docs/screenshots/today.webp" alt="Today: every run of the day with bus, driver and children in order" loading="lazy" width="1440" height="900"><figcaption><b>Today, worked out for you.</b> Every run of any weekday with its bus, driver, monitor and children.</figcaption></figure>
-        <figure class="shot"><img src="docs/screenshots/student.webp" alt="A student's page: home pin on a map, care notes and guardians" loading="lazy" width="1440" height="900"><figcaption><b>A home pin, not a geocoder.</b> You place each home on the map yourself; children's addresses never leave your server.</figcaption></figure>
-        <figure class="shot"><img src="docs/screenshots/students.webp" alt="Students: each child with their routes, home pin and guardians" loading="lazy" width="1440" height="900"><figcaption><b>What needs attention.</b> Each child's routes at a glance, and who is still missing a home pin or a guardian.</figcaption></figure>
-      </div>
-      <div class="status">
-        <div class="now"><b>v0.1 · now</b>The company dashboard</div>
-        <div><b>v0.2</b>Driver app, QR pairing, automatic pick-ups</div>
-        <div><b>v0.3</b>Parent app and alerts</div>
-        <div><b>v0.4</b>Reports</div>
-      </div>
+      <p style="text-align:center;margin-top:1.6rem;font-size:.9rem;color:var(--gray-600)">Los niños, familias y rutas de las imágenes son inventados.</p>
     </div>
   </section>
 
-  <section id="features" class="alt">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2>What the company gets</h2>
-        <p>Everything needed to run daily routes and give parents real visibility.</p>
-      </div>
-      <div class="grid cols-3">
-        <div class="card"><div class="ic">🗺️</div><h3>Live fleet monitoring</h3><p>Every active run on a map, each bus's position and last-update time, and its progress along the route.</p></div>
-        <div class="card"><div class="ic">✅</div><h3>Automatic attendance</h3><p>Who was picked up and dropped off, when and where — recorded per run, no roll-call.</p></div>
-        <div class="card"><div class="ic">🔔</div><h3>Parent alerts</h3><p>Push notifications on approach, boarding and drop-off, plus run-started and delay notices.</p></div>
-        <div class="card"><div class="ic">🛣️</div><h3>Flexible routes</h3><p>To-school, from-school, or round trips; per-day assignments; academy returns to a different destination.</p></div>
-        <div class="card"><div class="ic">🙋</div><h3>Absence reporting</h3><p>Parents flag "not riding today" in advance; the driver's list updates and false alerts are suppressed.</p></div>
-        <div class="card"><div class="ic">🔒</div><h3>Data ownership &amp; privacy</h3><p>Children's data stays on the company's own server. Parents see only their own child's bus — never other children or homes.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="parents">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2>For parents</h2>
-        <p>Peace of mind, scoped tightly to your own child.</p>
-      </div>
-      <div class="grid cols-2">
-        <div class="card"><div class="ic">👀</div><h3>See your child's bus</h3><p>Follow the routes your child is on while they're running, with a live ETA to your home on the days they ride.</p></div>
-        <div class="card"><div class="ic">🛡️</div><h3>Only your child</h3><p>You never see other children, other homes, or the wider fleet — just the bus carrying your own child.</p></div>
-      </div>
-      <p class="note">The parent and driver apps are provided by the company that operates your route — ask them for an invite. BusTracker does not run a shared cloud; each company hosts its own.</p>
-    </div>
-  </section>
-
-  <section id="support">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2>Support</h2>
-        <p>Documentation, source, and help standing up your own instance.</p>
-      </div>
-      <div class="support-grid">
-        <div class="support-card">
-          <h3>📚 Documentation</h3>
-          <p>Step-by-step guides for installing, running day-to-day, and administering your server.</p>
-          <a class="slink" href="https://github.com/mnavas/bustracker/blob/main/docs/install.md">Installation &amp; setup →</a>
-          <a class="slink" href="https://github.com/mnavas/bustracker/blob/main/docs/daily-use.md">Daily use →</a>
-          <a class="slink" href="https://github.com/mnavas/bustracker/blob/main/docs/routes-students-guardians.md">Routes, students &amp; guardians →</a>
-          <a class="slink" href="https://github.com/mnavas/bustracker/blob/main/docs/admin.md">Administration &amp; maintenance →</a>
-        </div>
-        <div class="support-card">
-          <h3>💻 Source &amp; issues</h3>
-          <p>The server platform is free and open source (MIT). Browse the code, report a problem, or request a feature on GitHub.</p>
-          <a class="slink" href="https://github.com/mnavas/bustracker">github.com/mnavas/bustracker →</a>
-          <a class="slink" href="https://github.com/mnavas/bustracker/issues">Open an issue →</a>
-        </div>
-        <div class="support-card">
-          <h3>🛠️ Help deploying</h3>
-          <p>Prefer not to run a server yourself? Help is available to deploy, configure and keep your instance running — including custom-branded apps.</p>
-          <a class="slink" href="mailto:warionv@gmail.com?subject=BusTracker%20setup%20help">warionv@gmail.com →</a>
-        </div>
+  <section id="preguntas">
+    <div class="wrap" style="max-width:760px">
+      <div class="sec-head"><h2>Preguntas</h2></div>
+      <details open><summary>¿Qué necesito para empezar?</summary><p>Una lista de niños (se pega desde Excel), un teléfono por acompañante y un computador o servidor encendido. Si no quieres ocuparte del servidor, <a href="mailto:warionv@gmail.com?subject=BusTracker">escríbeme</a>.</p></details>
+      <details><summary>¿Hay que instalar una app?</summary><p>No para el acompañante ni para la familia: entran con un código QR y se abre en el navegador. El mapa en vivo sí necesita la app del conductor, que comparte la posición solo durante el recorrido. Pídemela.</p></details>
+      <details><summary>¿Lo exige el Ministerio?</summary><p>El <a href="https://educacion.gob.ec/wp-content/uploads/downloads/2023/02/MINEDUC-MINEDUC-2022-00041-A.pdf">acuerdo 2022-00041-A</a> pide, para los grados pequeños, un acompañante que lleve la lista y compruebe las subidas y bajadas. No encontramos en él la obligación de tener GPS. BusTracker ayuda con esa lista; no certifica a tu empresa.</p></details>
+      <details><summary>¿Quién ve los datos de los niños?</summary><p>Tu oficina; el conductor y el acompañante, solo los de su recorrido de hoy; y cada familia, solo los suyos. Quedan en el servidor de tu empresa.</p></details>
+      <details><summary>¿Ya lo usa alguien?</summary><p>Todavía no en rutas reales. Está probado de principio a fin en computador, y busco a la primera empresa: una ruta, con la lista de papel al lado para comparar.</p></details>
+      <details><summary>¿Reemplaza al acompañante o la revisión del bus?</summary><p>No. Antes de terminar, pide caminar hasta el último asiento. Mirar y llamar sigue siendo tarea de una persona.</p></details>
+      <div class="cta" style="display:flex;gap:.8rem;justify-content:center;flex-wrap:wrap;margin-top:2.2rem">
+        <a class="btn btn-primary" href="mailto:warionv@gmail.com?subject=BusTracker">Escribir a warionv@gmail.com</a>
+        <a class="btn btn-outline" href="https://github.com/mnavas/bustracker/blob/main/docs/install.md">Instalarlo yo (en inglés)</a>
       </div>
     </div>
   </section>
@@ -267,15 +204,13 @@
     <div class="wrap f-inner">
       <div>
         <div class="brand"><img class="mark" src="public/favicon.svg" alt="" width="28" height="28"> BusTracker</div>
-        <small>Self-hosted school-bus tracking. Server is MIT-licensed open source.<br>The driver and parent apps are provided separately by the operating company.</small>
+        <small>Código abierto, licencia MIT. La app del conductor se entrega aparte.</small>
       </div>
       <div class="f-links">
-        <a href="#how">How it works</a>
-        <a href="#look">See it</a>
-        <a href="#features">Features</a>
-        <a href="#support">Support</a>
+        <a href="https://github.com/mnavas/bustracker/blob/main/docs/guia.md">Guía</a>
         <a href="https://github.com/mnavas/bustracker">GitHub</a>
-        <a href="mailto:warionv@gmail.com?subject=BusTracker">Contact</a>
+        <a href="https://github.com/mnavas/bustracker/issues">Reportar un problema</a>
+        <a href="https://mnavas.github.io/">Developer</a>
       </div>
     </div>
   </footer>
