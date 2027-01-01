@@ -80,9 +80,10 @@ It asks for the address, the company's name and your login, and prints the links
 
 - **Everything here works without an app store.** The companion starts the run, marks each child and
   ends it from a browser page; families and the office see it at once.
-- **The live map needs the driver app**, which shares the bus's position and is not in this
-  repository. Without it there is no map and no "the bus is near".
-  [Write to me](mailto:warionv@gmail.com?subject=BusTracker) if you want to try it.
+- **The live map needs the driver app** (Android, in Spanish), which shares the bus's position only during
+  a run: [download `bustracker-conductor.apk`](https://github.com/mnavas/bustracker/releases/download/conductor-v1.2.1/bustracker-conductor.apk).
+  Without it there is no map and no "the bus is near". It needs server 0.3.0 or newer, and hasn't been on a
+  real route yet.
 - **Families don't need an app:** the page above does it all. For those who prefer one, there is an
   Android app in Spanish: [download `bustracker-familia.apk`](https://github.com/mnavas/bustracker/releases/download/familia-v1.2.1/bustracker-familia.apk).
   It needs server 0.3.0 or newer and your invitation. Its alerts arrive only while the app is open.
