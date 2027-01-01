@@ -1,7 +1,9 @@
+import QRCode from "qrcode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { updateCompany } from "@/lib/actions";
 import { Icon, type IconName } from "@/components/brand";
 import { SubmitButton } from "@/components/forms";
+import { APPS_URL } from "@/lib/apps";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +58,7 @@ type Company = {
 export default async function SettingsPage() {
   const { data } = await createAdminClient().from("company").select("*").limit(1).maybeSingle();
   const c = (data ?? {}) as Partial<Company>;
+  const appsQr = await QRCode.toDataURL(APPS_URL, { width: 264, margin: 2 });
 
   return (
     <section>
@@ -125,6 +128,31 @@ export default async function SettingsPage() {
           <SubmitButton icon="check" pending="Guardando…" done="Guardado">Guardar</SubmitButton>
         </div>
       </form>
+
+      {/* The phone apps: one page to download both, always the newest version */}
+      <div id="apps" className="bt-card bt-card-pad bt-in bt-in-2" style={{ marginTop: 18 }}>
+        <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "center" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={appsQr} alt="QR para descargar las apps" width={132} height={132} style={{ display: "block", borderRadius: 10, border: "1px solid var(--border)" }} />
+          <div style={{ flex: "1 1 300px", display: "grid", gap: 14 }}>
+            <div>
+              <h2 className="bt-h2" style={{ margin: 0 }}>Apps para el teléfono</h2>
+              <p className="bt-muted" style={{ margin: "4px 0 0", fontSize: 14, lineHeight: 1.5 }}>Escanea este código con el teléfono, o abre la página. Son gratis y para Android; no están en Google Play.</p>
+            </div>
+            <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 240px" }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>BusTracker Conductor</div>
+                <div className="bt-muted" style={{ fontSize: 13.5, lineHeight: 1.5, marginTop: 2 }}>La necesita el conductor para el mapa en vivo. Después, vincula su teléfono en Buses y personal → Conductores.</div>
+              </div>
+              <div style={{ flex: "1 1 240px" }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>BusTracker Familia</div>
+                <div className="bt-muted" style={{ fontSize: 13.5, lineHeight: 1.5, marginTop: 2 }}>Opcional: las familias también pueden usar la página web de su invitación.</div>
+              </div>
+            </div>
+            <div><a className="bt-btn-ghost" href={APPS_URL} target="_blank" rel="noreferrer">Descargar las apps</a></div>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
