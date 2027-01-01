@@ -19,6 +19,9 @@ export function addTiles(L: any, map: any) {
     attribution: "© OpenStreetMap",
     maxZoom: 19,
     className: "bt-tiles",
+    // OpenStreetMap blocks maps that don't say which site asks. Only the server's address is sent,
+    // never the page: invitation codes travel in the link (next.config.ts hides it everywhere else).
+    referrerPolicy: "strict-origin-when-cross-origin",
   }).addTo(map);
 }
 
