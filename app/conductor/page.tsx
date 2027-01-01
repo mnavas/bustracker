@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BusMark } from "@/components/brand";
+import { APPS_URL } from "@/lib/apps";
 
 export const metadata: Metadata = { title: "Conductor · BusTracker" };
 
@@ -16,6 +17,7 @@ export default async function ConductorPage({ searchParams }: { searchParams: Pr
       </div>
       <div className="fm-sheet">
         {code && <div className="fm-kv"><span>Tu código</span><strong className="mono" style={{ fontSize: 22, letterSpacing: 1 }}>{code}</strong></div>}
+        <a className="fm-btn" href={APPS_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "none", margin: "16px 0" }}>Descargar la app para Android</a>
         <p className="fm-small">¿Eres padre o madre? Usa el enlace de invitación que te dio la empresa.</p>
       </div>
     </main>

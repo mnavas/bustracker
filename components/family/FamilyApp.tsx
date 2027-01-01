@@ -5,6 +5,7 @@
    Same API as the app (/api/family/*), same device-token model: this browser gets
    its own token, kept in localStorage, revocable from the dashboard. */
 
+import { APPS_URL } from "@/lib/apps";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BusMark, Icon, type IconName } from "@/components/brand";
 import { addTiles, esc, loadLeaflet } from "@/lib/leaflet";
@@ -129,6 +130,7 @@ function Gate({ code, onToken }: { code: string | null; onToken: (t: string) => 
             <button className="fm-btn" disabled={busy || password.length < 8}>{busy ? "Creando…" : invite.has_account ? "Guardar y entrar" : "Crear mi cuenta"}</button>
             {invite.email_check && <p className="fm-small">Te enviaremos un código a tu correo para confirmarlo.</p>}
             <p className="fm-small"><Icon name="shield" size={14} /> Solo ves a tus hijos y su bus mientras hace su ruta.</p>
+            <p className="fm-small"><span>¿Prefieres una app? <a href={APPS_URL} target="_blank" rel="noreferrer" style={{ color: "var(--busy)", fontWeight: 650, textDecoration: "underline", display: "inline-block", padding: "6px 0" }}>Descárgala para Android</a></span></p>
           </form>
         )}
 
@@ -150,6 +152,7 @@ function Gate({ code, onToken }: { code: string | null; onToken: (t: string) => 
             <button className="fm-btn" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
             <button type="button" className="fm-link" onClick={() => { setMode("forgot"); setError(null); }}>Olvidé mi contraseña</button>
             <p className="fm-small">¿Primera vez? Abre el enlace o el QR de invitación que te dio la empresa.</p>
+            <p className="fm-small"><span>¿Prefieres una app? <a href={APPS_URL} target="_blank" rel="noreferrer" style={{ color: "var(--busy)", fontWeight: 650, textDecoration: "underline", display: "inline-block", padding: "6px 0" }}>Descárgala para Android</a></span></p>
           </form>
         )}
 
@@ -488,6 +491,7 @@ function ProfileSheet({ push, home, token, onClose, onSaved, onLogout }: { push:
         <p className="fm-small">Aunque apagues los avisos de un niño, si algo no cuadra alguien de la familia siempre lo recibe.</p>
         <p className="fm-small">Los cambios de dirección o de notas médicas los hace la empresa: {home.company.contact ?? "llámales"}.</p>
       </div>
+      <p className="fm-small" style={{ marginTop: 14 }}><span>¿Prefieres una app? <a href={APPS_URL} target="_blank" rel="noreferrer" style={{ color: "var(--busy)", fontWeight: 650, textDecoration: "underline", display: "inline-block", padding: "6px 0" }}>Descárgala para Android</a></span></p>
       <button className="fm-btn danger" onClick={onLogout} style={{ marginTop: 10 }}><Icon name="logout" size={17} /> Salir de este navegador</button>
     </Sheet>
   );

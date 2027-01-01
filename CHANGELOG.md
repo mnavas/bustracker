@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The phone apps can be downloaded from inside BusTracker:** the page a driver's code opens, the families'
+  page (sign-in, invitation and account), and a line beside the driver's code in the office.
+- The alert switches on the families' account page are drawn whole again.
+
 ## 0.3.0 — 2026-12-28 · Seen by a person
 
 **Update if you run an earlier version: it closes doors that were open.** Run `./bustracker backup`,

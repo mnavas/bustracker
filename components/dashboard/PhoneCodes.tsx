@@ -91,7 +91,7 @@ export function DriverPairing({ drivers, buses }: { drivers: { id: string; name:
       {error && <div role="alert" style={{ color: "var(--stop)", marginTop: 10, fontSize: 13.5 }}>{error}</div>}
       {r && (
         <CodeView r={r} title={dname} subtitle={plate ? `maneja ${plate}` : "rutas asignadas a este conductor"} onAgain={go}
-          steps={[<>Abre <strong>BusTracker Conductor</strong> en el teléfono</>, <>Apunta la cámara aquí (la app abre en el lector)</>, <>O toca <em>“Escribir el código”</em> y escribe el servidor y el código</>]} />
+          steps={[<>Abre <strong>BusTracker Conductor</strong> en el teléfono. ¿No la tiene? Escanea este código con la cámara del teléfono: abre la página para descargarla</>, <>En la app, apunta a este código (abre en el lector)</>, <>O toca <em>“Escribir el código”</em> y escribe el servidor y el código</>]} />
       )}
     </div>
   );
