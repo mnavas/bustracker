@@ -1,29 +1,30 @@
+import type { Tx } from "@/lib/i18n";
 /* Words for the dashboard: days, legs, directions. */
 
-export const DAY_SHORT = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+export const DAY_SHORT = (tx: Tx) => [tx("dom", "Sun"), tx("lun", "Mon"), tx("mar", "Tue"), tx("mié", "Wed"), tx("jue", "Thu"), tx("vie", "Fri"), tx("sáb", "Sat")];
 
 /** {1,2,3,4,5} → "lun–vie"; {1,3,5} → "lun, mié, vie". */
-export function daysLabel(days: number[] | null | undefined): string {
+export function daysLabel(tx: Tx, days: number[] | null | undefined): string {
   const d = [...new Set(days ?? [])].sort();
-  if (d.length === 0) return "Sin días";
-  if (d.length === 7) return "Todos los días";
+  if (d.length === 0) return tx("Sin días", "No days");
+  if (d.length === 7) return tx("Todos los días", "Every day");
   const run = d.every((x, i) => i === 0 || x === d[i - 1] + 1);
-  if (run && d.length >= 3) return `${DAY_SHORT[d[0]]}–${DAY_SHORT[d[d.length - 1]]}`;
-  return d.map((x) => DAY_SHORT[x]).join(", ");
+  if (run && d.length >= 3) return `${DAY_SHORT(tx)[d[0]]}–${DAY_SHORT(tx)[d[d.length - 1]]}`;
+  return d.map((x) => DAY_SHORT(tx)[x]).join(", ");
 }
 
-export const LEG_LABEL = { to_school: "Ida al colegio", from_school: "Regreso a casa" } as const;
-export const DIRECTION_LABEL = {
-  round: "Ida y regreso",
-  to_school: "Solo ida",
-  from_school: "Solo regreso",
-} as const;
-export const RELATIONSHIP_LABEL: Record<string, string> = {
-  mother: "Madre",
-  father: "Padre",
-  tutor: "Tutor/a",
-  other: "Otro",
-};
+export const LEG_LABEL = (tx: Tx) => ({ to_school: tx("Ida al colegio", "To school"), from_school: tx("Regreso a casa", "Going home") } as const);
+export const DIRECTION_LABEL = (tx: Tx) => ({
+  round: tx("Ida y regreso", "Both ways"),
+  to_school: tx("Solo ida", "To school only"),
+  from_school: tx("Solo regreso", "Going home only"),
+} as const);
+export const RELATIONSHIP_LABEL = (tx: Tx): Record<string, string> => ({
+  mother: tx("Madre", "Mother"),
+  father: tx("Padre", "Father"),
+  tutor: tx("Tutor/a", "Guardian"),
+  other: tx("Otro", "Other"),
+});
 
 /** "06:30:00" → "06:30". */
 export function timeLabel(t: string | null | undefined): string | null {

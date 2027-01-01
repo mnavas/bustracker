@@ -4,6 +4,8 @@
    and parent alerts (docs/geofencing.md). The server decides; the phone only drives. */
 
 import { alert } from "@/lib/app/notify";
+import { makeTx, type Tx } from "@/lib/i18n";
+import { companyLang } from "@/lib/lang";
 import { company, coords, db, dowOf, firstName, localNow, metres, noService, wkt, type Company, type DriverDevice } from "@/lib/app/core";
 
 export type Leg = "to_school" | "from_school";
@@ -11,7 +13,7 @@ export type Leg = "to_school" | "from_school";
 export type Marker = "driver" | "monitor" | "guardian";
 const LEGS_OF: Record<string, Leg[]> = { round: ["to_school", "from_school"], to_school: ["to_school"], from_school: ["from_school"] };
 const hhmm = (iso: string, tz: string) =>
-  new Intl.DateTimeFormat("es-EC", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
 interface RouteRow {
   id: string; name: string; direction: string; is_academy: boolean; school_id: string;
@@ -119,7 +121,7 @@ async function openRun(route: RouteRow | undefined, leg: Leg, driverId: string |
   if (leg === "to_school") {
     await alert("run_started", {
       runId, studentIds: stops.filter((s) => s.status === "pending").map((s) => s.student_id),
-      text: (n) => ({ title: "El bus salió", body: `${route.name}: te avisamos cuando esté cerca de casa de ${n}.` }),
+      text: (n, tx) => ({ title: tx("El bus salió", "The bus left"), body: tx(`${route.name}: te avisamos cuando esté cerca de casa de ${n}.`, `${route.name}: we'll tell you when it's near ${n}'s home.`) }),
     });
   }
   return { runId };
@@ -175,11 +177,11 @@ export async function board(runId: string, present: string[], tz: string, routeN
   await supa.from("run").update({ status: "active" }).eq("id", runId);
   await alert("child_boarded", {
     runId, studentIds: on.map((s) => s.student_id),
-    text: (n) => ({ title: `${n} subió al bus`, body: `Subió en el colegio a las ${hhmm(at, tz)} (${routeName}). Te avisamos cuando esté cerca de casa.` }),
+    text: (n, tx) => ({ title: tx(`${n} subió al bus`, `${n} got on the bus`), body: tx(`Subió en el colegio a las ${hhmm(at, tz)} (${routeName}). Te avisamos cuando esté cerca de casa.`, `Got on at school at ${hhmm(at, tz)} (${routeName}). We'll tell you when it's near home.`) }),
   });
   await alert("child_missed", {
     runId, studentIds: missed.map((s) => s.student_id),
-    text: (n) => ({ title: `${n} no subió al bus`, body: `${n} no estaba a la salida del colegio (${routeName}). Si ya pasaste a recoger a ${n}, no hace falta hacer nada.` }),
+    text: (n, tx) => ({ title: tx(`${n} no subió al bus`, `${n} didn't get on the bus`), body: tx(`${n} no estaba a la salida del colegio (${routeName}). Si ya pasaste a recoger a ${n}, no hace falta hacer nada.`, `${n} wasn't at the school exit (${routeName}). If you already picked up ${n}, there's nothing to do.`) }),
   });
 }
 
@@ -210,11 +212,11 @@ export async function stopAction(runId: string, leg: Leg, studentId: string, act
       const neverOn = leg === "from_school" && !s.boarded_at;
       await alert("child_missed", {
         runId, studentIds: [studentId],
-        text: (n) => leg === "to_school"
-          ? { title: `${n} no salió al bus`, body: `El bus pasó por casa a las ${hhmm(at, tz)} y ${n} no salió. El bus siguió su ruta.` }
+        text: (n, tx) => leg === "to_school"
+          ? { title: tx(`${n} no salió al bus`, `${n} didn't come out to the bus`), body: tx(`El bus pasó por casa a las ${hhmm(at, tz)} y ${n} no salió. El bus siguió su ruta.`, `The bus passed by at ${hhmm(at, tz)} and ${n} didn't come out. The bus went on.`) }
           : neverOn
-            ? { title: `${n} no subió al bus`, body: `${n} no estaba a la salida del colegio. Si ya pasaste a recoger a ${n}, no hace falta hacer nada.` }
-            : { title: `Entrega pendiente de ${n}`, body: `El conductor no pudo dejar a ${n} en casa. La empresa te llamará.` },
+            ? { title: tx(`${n} no subió al bus`, `${n} didn't get on the bus`), body: tx(`${n} no estaba a la salida del colegio. Si ya pasaste a recoger a ${n}, no hace falta hacer nada.`, `${n} wasn't at the school exit. If you already picked up ${n}, there's nothing to do.`) }
+            : { title: tx(`Entrega pendiente de ${n}`, `Drop-off pending for ${n}`), body: tx(`El conductor no pudo dejar a ${n} en casa. La empresa te llamará.`, `The driver couldn't drop off ${n} at home. The company will call you.`) },
       });
     }
   } else if (action === "board" || (action === "done" && leg === "to_school")) {
@@ -223,13 +225,13 @@ export async function stopAction(runId: string, leg: Leg, studentId: string, act
     await set({ status: "onboard", boarded_at: when, dropped_at: null, marked_by: by });
     await alert("child_boarded", {
       runId, studentIds: [studentId],
-      text: (n) => ({ title: `${n} subió al bus`, body: leg === "to_school" ? `Recogimos a ${n} a las ${hhmm(when, tz)}.` : `Subió en el colegio a las ${hhmm(when, tz)}. Te avisamos cuando esté cerca de casa.` }),
+      text: (n, tx) => ({ title: tx(`${n} subió al bus`, `${n} got on the bus`), body: leg === "to_school" ? tx(`Recogimos a ${n} a las ${hhmm(when, tz)}.`, `We picked up ${n} at ${hhmm(when, tz)}.`) : tx(`Subió en el colegio a las ${hhmm(when, tz)}. Te avisamos cuando esté cerca de casa.`, `Got on at school at ${hhmm(when, tz)}. We'll tell you when it's near home.`) }),
     });
   } else if (action === "done") {
     if (s.status === "dropped" && byPerson) return true;
     const when = s.status === "dropped" && s.dropped_at ? s.dropped_at : at;
     await set({ status: "dropped", dropped_at: when, marked_by: by });
-    await alert("child_dropped", { runId, studentIds: [studentId], text: (n) => ({ title: `${n} llegó a casa`, body: `${n} bajó del bus a las ${hhmm(when, tz)}.` }) });
+    await alert("child_dropped", { runId, studentIds: [studentId], text: (n, tx) => ({ title: tx(`${n} llegó a casa`, `${n} got home`), body: tx(`${n} bajó del bus a las ${hhmm(when, tz)}.`, `${n} got off the bus at ${hhmm(when, tz)}.`) }) });
   } else if (action === "undo") {
     const back = leg === "from_school" && s.boarded_at && s.status !== "onboard" ? "onboard" : "pending";
     // The arrival latch stays: after a person corrects the GPS, the GPS doesn't mark this child again.
@@ -262,31 +264,32 @@ export async function endRun(
   const { data: rows } = await supa.from("run_stop").select("student_id, status, marked_by, boarded_at, student:student_id(name)").eq("run_id", run.id);
   const stops = (rows ?? []).map((s) => ({ ...s, name: (s.student as unknown as { name: string } | null)?.name ?? "" }));
   const { data: route } = await supa.from("route").select("name, school:school_id(name)").eq("id", run.route_id).single();
-  const schoolName = (route?.school as unknown as { name: string } | null)?.name ?? "el colegio";
+  const schoolName = (route?.school as unknown as { name: string } | null)?.name ?? null;
   const routeName = route?.name ?? "";
-  const call = c.contact ? ` llama a ${c.name}: ${c.contact}.` : ` llama a ${c.name}.`;
+  const call = (tx: Tx) => (c.contact ? tx(` llama a ${c.name}: ${c.contact}.`, ` call ${c.name}: ${c.contact}.`) : tx(` llama a ${c.name}.`, ` call ${c.name}.`));
   const ids = (l: typeof stops) => l.map((s) => s.student_id);
   const never = stops.filter((s) => s.status === "pending" || s.status === "approaching");
   const onboard = stops.filter((s) => s.status === "onboard");
   const notes: string[] = [];
+  const office = makeTx((await companyLang()) ?? "es");   // notes stay written: in the office's language
   const list = (l: typeof stops) => l.map((s) => s.name).filter(Boolean).join(", ");
 
   if (run.leg === "to_school") {
     const sure = onboard.filter((s) => s.marked_by !== "gps"), guess = onboard.filter((s) => s.marked_by === "gps");
     if (sure.length) await alert("child_dropped", {
       runId: run.id, studentIds: ids(sure),
-      text: (n) => ({ title: `${n} llegó al colegio`, body: `El bus llegó a ${schoolName} a las ${hhmm(at, c.timezone)} (${routeName}).` }),
+      text: (n, tx) => ({ title: tx(`${n} llegó al colegio`, `${n} got to school`), body: tx(`El bus llegó a ${schoolName ?? tx("el colegio", "the school")} a las ${hhmm(at, c.timezone)} (${routeName}).`, `The bus got to ${schoolName ?? tx("el colegio", "the school")} at ${hhmm(at, c.timezone)} (${routeName}).`) }),
     });
     if (guess.length) await alert("child_dropped", {
       runId: run.id, studentIds: ids(guess),
-      text: (n) => ({ title: "El bus llegó al colegio", body: `Llegó a ${schoolName} a las ${hhmm(at, c.timezone)}. El bus paró en casa de ${n}, pero nadie confirmó que subió. Si tienes dudas,${call}` }),
+      text: (n, tx) => ({ title: tx("El bus llegó al colegio", "The bus got to school"), body: tx(`Llegó a ${schoolName ?? tx("el colegio", "the school")} a las ${hhmm(at, c.timezone)}. El bus paró en casa de ${n}, pero nadie confirmó que subió. Si tienes dudas,${call(tx)}`, `It got to ${schoolName ?? tx("el colegio", "the school")} at ${hhmm(at, c.timezone)}. The bus stopped at ${n}'s home, but nobody confirmed they got on. If in doubt,${call(tx)}`) }),
     });
     if (never.length) {
       await alert("child_missed", {
         runId: run.id, studentIds: ids(never),
-        text: (n) => ({ title: `No registramos a ${n} en el bus`, body: `El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar si ${n} subió. Si salió a tomar el bus,${call}` }),
+        text: (n, tx) => ({ title: tx(`No registramos a ${n} en el bus`, `We didn't record ${n} on the bus`), body: tx(`El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar si ${n} subió. Si salió a tomar el bus,${call(tx)}`, `The run ended at ${hhmm(at, c.timezone)} with no mark of whether ${n} got on. If they went out to take the bus,${call(tx)}`) }),
       });
-      notes.push(`Recorrido terminado sin marcar si subieron: ${list(never)}.`);
+      notes.push(office(`Recorrido terminado sin marcar si subieron: ${list(never)}.`, `Run ended with no mark of whether they got on: ${list(never)}.`));
     }
   } else {
     // "Couldn't leave them" and "skipped" got on and never got off: still on the bus.
@@ -295,12 +298,12 @@ export async function endRun(
     if (open.length) {
       await alert("incident", {
         runId: run.id, studentIds: ids(open),
-        text: (n) => ({ title: `Confirma que ${n} llegó a casa`, body: `El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar que ${n} bajó del bus. Si no llegó,${call}` }),
+        text: (n, tx) => ({ title: tx(`Confirma que ${n} llegó a casa`, `Confirm that ${n} got home`), body: tx(`El recorrido terminó a las ${hhmm(at, c.timezone)} sin marcar que ${n} bajó del bus. Si no llegó,${call(tx)}`, `The run ended at ${hhmm(at, c.timezone)} with no mark that ${n} got off the bus. If they aren't home,${call(tx)}`) }),
       });
-      notes.push(`Recorrido terminado sin confirmar la entrega de: ${list(open)}. Llama a las familias.`);
+      notes.push(office(`Recorrido terminado sin confirmar la entrega de: ${list(open)}. Llama a las familias.`, `Run ended without confirming the drop-off of: ${list(open)}. Call the families.`));
     }
     const guess = stops.filter((s) => s.status === "dropped" && s.marked_by === "gps");
-    if (guess.length) notes.push(`Entregados solo según el GPS, nadie lo confirmó: ${list(guess)}.`);
+    if (guess.length) notes.push(office(`Entregados solo según el GPS, nadie lo confirmó: ${list(guess)}.`, `Dropped off by GPS only, nobody confirmed it: ${list(guess)}.`));
   }
   if (notes.length) await supa.from("incident").insert({ run_id: run.id, driver_id: driverId, kind: "other", note: notes.join(" ") });
   return { unconfirmed: notes };
@@ -321,7 +324,7 @@ export async function familyConfirm(runId: string, studentId: string, arrived: b
   }
   const name = (s.student as unknown as { name: string } | null)?.name ?? "";
   if (s.status === "dropped") await supa.from("run_stop").update({ status: "onboard", dropped_at: null, marked_by: "guardian" }).eq("id", s.id);
-  const note = `La familia dice que ${name} NO ha llegado a casa. Llama ahora.`;
+  const note = makeTx((await companyLang()) ?? "es")(`La familia dice que ${name} NO ha llegado a casa. Llama ahora.`, `The family says ${name} is NOT home. Call now.`);
   const { data: dup } = await supa.from("incident").select("id").eq("run_id", runId).eq("note", note).is("resolved_at", null).limit(1);
   if (!dup?.length) await supa.from("incident").insert({ run_id: runId, driver_id: run.driver_id, kind: "other", note });
   return true;
@@ -420,9 +423,9 @@ export async function ingest(run: { id: string; leg: string; bus_id: string | nu
       const min = approachFix.min;
       tell = () => alert("bus_approaching", {
         runId: run.id, studentIds: [s.student_id],
-        text: (n) => run.leg === "to_school"
-          ? { title: "El bus está cerca", body: `Llega por ${n} en unos ${min} min: es hora de salir a la puerta.` }
-          : { title: `${n} está por llegar`, body: `El bus llega a casa en unos ${min} min.` },
+        text: (n, tx) => run.leg === "to_school"
+          ? { title: tx("El bus está cerca", "The bus is near"), body: tx(`Llega por ${n} en unos ${min} min: es hora de salir a la puerta.`, `It's coming for ${n} in about ${min} min: time to go to the door.`) }
+          : { title: tx(`${n} está por llegar`, `${n} is almost there`), body: tx(`El bus llega a casa en unos ${min} min.`, `The bus gets home in about ${min} min.`) },
       });
     }
 
@@ -432,12 +435,12 @@ export async function ingest(run: { id: string; leg: string; bus_id: string | nu
         ? { status: "onboard", boarded_at: at, boarded_geog: wkt(arrivedAt), marked_by: "gps", approach_notified_at: s.approach_notified_at ?? new Date().toISOString() }
         : { status: "dropped", dropped_at: at, dropped_geog: wkt(arrivedAt), marked_by: "gps" });
       // The GPS knows where the bus stopped, not who got on or off: say exactly that.
-      const call = c.contact ? `llama a ${c.name}: ${c.contact}` : `llama a ${c.name}`;
+      const call = (tx: Tx) => (c.contact ? tx(`llama a ${c.name}: ${c.contact}`, `call ${c.name}: ${c.contact}`) : tx(`llama a ${c.name}`, `call ${c.name}`));
       tell = () => alert(run.leg === "to_school" ? "child_boarded" : "child_dropped", {
         runId: run.id, studentIds: [s.student_id],
-        text: (n) => run.leg === "to_school"
-          ? { title: "El bus paró en tu casa", body: `Paró a las ${hhmm(at, c.timezone)} por ${n} (${routeName}). Te avisamos cuando confirmen que subió.` }
-          : { title: "El bus paró en tu casa", body: `Paró a las ${hhmm(at, c.timezone)} para dejar a ${n}. Si ${n} no está contigo, ${call}.` },
+        text: (n, tx) => run.leg === "to_school"
+          ? { title: tx("El bus paró en tu casa", "The bus stopped at your home"), body: tx(`Paró a las ${hhmm(at, c.timezone)} por ${n} (${routeName}). Te avisamos cuando confirmen que subió.`, `It stopped at ${hhmm(at, c.timezone)} for ${n} (${routeName}). We'll tell you when someone confirms they got on.`) }
+          : { title: tx("El bus paró en tu casa", "The bus stopped at your home"), body: tx(`Paró a las ${hhmm(at, c.timezone)} para dejar a ${n}. Si ${n} no está contigo, ${call(tx)}.`, `It stopped at ${hhmm(at, c.timezone)} to drop off ${n}. If ${n} isn't with you, ${call(tx)}.`) },
       });
     }
     // Someone may have marked this child while we were measuring: their word stands.

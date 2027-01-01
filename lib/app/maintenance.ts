@@ -3,6 +3,8 @@
      - closes runs nobody ended, and tells the office which children were left open */
 
 import { company, db, localNow } from "@/lib/app/core";
+import { makeTx } from "@/lib/i18n";
+import { companyLang } from "@/lib/lang";
 
 export async function purgeTrails(now = Date.now()) {
   const c = await company() as unknown as { trail_retention_days?: number };
@@ -19,6 +21,7 @@ export async function purgeTrails(now = Date.now()) {
 export async function closeForgotten(now = Date.now()) {
   const supa = db();
   const c = await company();
+  const tx = makeTx((await companyLang()) ?? "es");
   const { data: open } = await supa.from("run").select("id, bus_id, service_date, started_at, driver_id, created_at").in("status", ["boarding", "active"]);
   for (const r of open ?? []) {
     const started = new Date(r.started_at ?? r.created_at).getTime();
@@ -35,7 +38,8 @@ export async function closeForgotten(now = Date.now()) {
     // Hours later an alert to the families would only scare them; the office decides whom to call.
     await supa.from("incident").insert({
       run_id: r.id, driver_id: r.driver_id, kind: "other",
-      note: `Nadie terminó este recorrido; el sistema lo cerró.${names ? ` Quedaron sin confirmar: ${names}. Llama a las familias.` : ""}`,
+      note: tx(`Nadie terminó este recorrido; el sistema lo cerró.${names ? ` Quedaron sin confirmar: ${names}. Llama a las familias.` : ""}`,
+        `Nobody ended this run; the system closed it.${names ? ` Left unconfirmed: ${names}. Call the families.` : ""}`),
     });
   }
 }

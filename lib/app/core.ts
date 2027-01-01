@@ -6,6 +6,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { askedLang, getTx } from "@/lib/lang";
 
 export const API_VERSION = 1;
 
@@ -64,11 +65,12 @@ async function deviceFrom(req: Request) {
   if (!m) return null;
   const { data } = await db()
     .from("device")
-    .select("id, kind, driver_id, guardian_id, monitor_id, bus_id, revoked")
+    .select("id, kind, driver_id, guardian_id, monitor_id, bus_id, revoked, lang")
     .eq("token_hash", sha256(m[1].trim()))
     .maybeSingle();
   if (!data || data.revoked) return null;
-  void db().from("device").update({ last_seen_at: new Date().toISOString() }).eq("id", data.id).then(() => {});
+  const lang = await askedLang();   // alerts go out in the language this phone reads
+  void db().from("device").update({ last_seen_at: new Date().toISOString(), ...(lang ? { lang } : {}) }).eq("id", data.id).then(() => {});
   return data;
 }
 
@@ -121,10 +123,11 @@ export interface Company {
 
 /** Days without service, by school: the reason, or null when the bus runs. */
 export async function noService(date: string) {
+  const tx = await getTx();
   const { data } = await db().from("school_calendar").select("school_id, reason").eq("service_date", date).eq("is_service", false);
   return (schoolId: string): string | null => {
     const d = (data ?? []).find((x) => x.school_id === null || x.school_id === schoolId);
-    return d ? d.reason || "Sin servicio" : null;
+    return d ? d.reason || tx("Sin servicio", "No service") : null;
   };
 }
 

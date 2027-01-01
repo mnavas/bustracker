@@ -1,3 +1,5 @@
+import { officeTx } from "@/lib/lang";
+import type { Tx } from "@/lib/i18n";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Avatar, Icon } from "@/components/brand";
@@ -10,14 +12,14 @@ import { localMinutes, MARKED, outcome, type Leg, type StopRow } from "@/lib/rep
 
 export const dynamic = "force-dynamic";
 
-const DAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const DAY_LONG = (tx: Tx) => [tx("domingo", "Sunday"), tx("lunes", "Monday"), tx("martes", "Tuesday"), tx("miércoles", "Wednesday"), tx("jueves", "Thursday"), tx("viernes", "Friday"), tx("sábado", "Saturday")];
 const LATE_MIN = 10;
-const RUN_CHIP: Record<string, [string, string]> = {
-  boarding: ["Subiendo en el colegio", "yellow"], active: ["En camino", "go"], completed: ["Terminado", ""], cancelled: ["Cancelado", "stop"], planned: ["Previsto", ""],
-};
-const INCIDENT_WORD: Record<string, string> = {
-  breakdown: "Avería", accident: "Percance", traffic_delay: "Tráfico", road_closure: "Vía cerrada", medical: "Situación médica", other: "Novedad",
-};
+const RUN_CHIP = (tx: Tx): Record<string, [string, string]> => ({
+  boarding: [tx("Subiendo en el colegio", "Boarding at school"), "yellow"], active: [tx("En camino", "On the road"), "go"], completed: [tx("Terminado", "Ended"), ""], cancelled: [tx("Cancelado", "Cancelled"), "stop"], planned: [tx("Previsto", "Planned"), ""],
+});
+const INCIDENT_WORD = (tx: Tx): Record<string, string> => ({
+  breakdown: tx("Avería", "Breakdown"), accident: tx("Percance", "Accident"), traffic_delay: tx("Tráfico", "Traffic"), road_closure: tx("Vía cerrada", "Road closed"), medical: tx("Situación médica", "Medical situation"), other: tx("Novedad", "Notice"),
+});
 type Tone = "" | "go" | "yellow" | "busy" | "stop";
 const TONE: Record<Tone, React.CSSProperties> = {
   "": {}, go: { background: "var(--go-soft)", borderColor: "var(--go)" }, yellow: { background: "var(--accent-soft)", borderColor: "var(--accent)" },
@@ -25,20 +27,21 @@ const TONE: Record<Tone, React.CSSProperties> = {
 };
 
 /** What the office needs to know about one child right now. */
-function childState(leg: Leg, run: string, s: StopRow): { text: string; tone: Tone } {
-  const by = s.marked_by ? MARKED[s.marked_by]?.toLowerCase() : "";
+function childState(tx: Tx, leg: Leg, run: string, s: StopRow): { text: string; tone: Tone } {
+  const by = s.marked_by ? MARKED(tx)[s.marked_by]?.toLowerCase() : "";
   const o = outcome(leg, run, s);
-  if (o === "absent") return { text: "La familia avisó que no va", tone: "" };
-  if (o === "missed") return { text: "No viajó", tone: "" };
-  if (o === "confirmed") return { text: `${leg === "to_school" ? "Subió" : "En casa"} (${by})`, tone: "go" };
-  if (o === "gps") return { text: `${leg === "to_school" ? "¿Subió?" : "¿En casa?"} Solo GPS`, tone: "yellow" };
-  if (o === "open") return { text: "Sin confirmar", tone: "stop" };
-  if (s.status === "onboard") return { text: "En el bus", tone: "busy" };
-  if (s.status === "approaching") return { text: "El bus está cerca", tone: "yellow" };
-  return { text: "Esperando", tone: "" };
+  if (o === "absent") return { text: tx("La familia avisó que no va", "The family said they won't ride"), tone: "" };
+  if (o === "missed") return { text: tx("No viajó", "Didn't ride"), tone: "" };
+  if (o === "confirmed") return { text: `${leg === "to_school" ? tx("Subió", "Got on") : tx("En casa", "Home")} (${by})`, tone: "go" };
+  if (o === "gps") return { text: tx(`${leg === "to_school" ? tx("¿Subió?", "Got on?") : tx("¿En casa?", "Home?")} Solo GPS`, `${leg === "to_school" ? tx("¿Subió?", "Got on?") : tx("¿En casa?", "Home?")} GPS only`), tone: "yellow" };
+  if (o === "open") return { text: tx("Sin confirmar", "Not confirmed"), tone: "stop" };
+  if (s.status === "onboard") return { text: tx("En el bus", "On the bus"), tone: "busy" };
+  if (s.status === "approaching") return { text: tx("El bus está cerca", "The bus is near"), tone: "yellow" };
+  return { text: tx("Esperando", "Waiting"), tone: "" };
 }
 
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const tx = await officeTx();
   const { day } = await searchParams;
   const supa = createAdminClient();
   const [company, routes, schedules, stops, buses, drivers, monitors] = await Promise.all([
@@ -62,7 +65,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const dow = day !== undefined && /^[0-6]$/.test(day) ? Number(day) : today.dow;
   const isToday = dow === today.dow;
   const nowMin = localMinutes(new Date().toISOString(), tz);
-  const at = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("es-EC", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "");
+  const at = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(tx("es-EC", "en-US"), { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "");
   const absent = (sid: string, leg: Leg) => isToday && (absences.data ?? []).some((a) => a.student_id === sid && (a.shift === "both" || a.shift === (leg === "to_school" ? "am" : "pm")));
 
   type Rider = { id: string; name: string; photo: string | null; text: string; tone: Tone; off: boolean };
@@ -77,12 +80,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       const riders: Rider[] = live
         ? (liveStops.data ?? []).filter((s) => s.run_id === live.id).map((s) => {
             const st = s.student as unknown as { name: string; photo_url: string | null } | null;
-            return { id: s.student_id, name: st?.name ?? "", photo: st?.photo_url ?? null, off: s.status === "absent", ...childState(leg, live.status, s) };
+            return { id: s.student_id, name: st?.name ?? "", photo: st?.photo_url ?? null, off: s.status === "absent", ...childState(tx, leg, live.status, s) };
           })
         : (stops.data ?? []).filter((s) => s.route_id === r.id && s.leg === leg && (s.days_of_week ?? []).includes(dow))
             .map((s) => s.student as unknown as { id: string; name: string; status: string; photo_url: string | null } | null)
             .filter((st): st is NonNullable<typeof st> => st?.status === "active")
-            .map((st) => ({ id: st.id, name: st.name, photo: st.photo_url, off: absent(st.id, leg), text: absent(st.id, leg) ? "La familia avisó que no va" : "", tone: "" as Tone }));
+            .map((st) => ({ id: st.id, name: st.name, photo: st.photo_url, off: absent(st.id, leg), text: absent(st.id, leg) ? tx("La familia avisó que no va", "The family said they won't ride") : "", tone: "" as Tone }));
       const time = timeLabel(leg === "to_school" ? sched?.am_departure_time : sched?.pm_departure_time);
       const holiday = isToday && !live ? closedFor(r.school_id) : null;
       const late = isToday && !live && !holiday && time ? nowMin - (Number(time.slice(0, 2)) * 60 + Number(time.slice(3))) : 0;
@@ -108,18 +111,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {isToday && <AutoRefresh />}
       <div className="bt-page-head bt-in">
         <div>
-          <h1 className="bt-h1">{isToday ? "Hoy" : `Cada ${DAY_LONG[dow]}`}</h1>
+          <h1 className="bt-h1">{isToday ? tx("Hoy", "Today") : tx(`Cada ${DAY_LONG(tx)[dow]}`, `Every ${DAY_LONG(tx)[dow]}`)}</h1>
           <p>
-            {going.length === 0 ? "No hay recorridos este día." : `${going.length} ${going.length === 1 ? "recorrido" : "recorridos"}, ${riding} ${riding === 1 ? "niño" : "niños"}.`}
-            {isToday && going.length > 0 ? " Se actualiza sola." : ""}
+            {going.length === 0 ? tx("No hay recorridos este día.", "No runs on this day.") : `${going.length} ${going.length === 1 ? tx("recorrido", "run") : tx("recorridos", "runs")}, ${riding} ${riding === 1 ? tx("estudiante", "student") : tx("estudiantes", "students")}.`}
+            {isToday && going.length > 0 ? tx(" Se actualiza sola.", " It refreshes by itself.") : ""}
           </p>
         </div>
       </div>
 
-      <nav className="bt-tabs bt-in bt-in-1" aria-label="Día de la semana">
+      <nav className="bt-tabs bt-in bt-in-1" aria-label={tx("Día de la semana", "Day of the week")}>
         {[1, 2, 3, 4, 5, 6, 0].map((d) => (
           <Link key={d} href={d === today.dow ? "/dashboard/runs" : `/dashboard/runs?day=${d}`} className={`bt-tab${d === dow ? " active" : ""}`}>
-            {DAY_SHORT[d]}{d === today.dow && <span className="bt-count">hoy</span>}
+            {DAY_SHORT(tx)[d]}{d === today.dow && <span className="bt-count">{tx("hoy", "today")}</span>}
           </Link>
         ))}
       </nav>
@@ -128,9 +131,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div role="alert" className="bt-alert">
           <Icon name="bell" size={18} />
           <div>
-            {doubt > 0 && <div><strong>{doubt === 1 ? "Un niño quedó sin confirmar." : `${doubt} niños quedaron sin confirmar.`}</strong> Llama a la familia o al conductor ahora.</div>}
-            {lateRuns > 0 && <div><strong>{lateRuns === 1 ? "Un recorrido no ha salido." : `${lateRuns} recorridos no han salido.`}</strong> O nadie lo empezó en su teléfono.</div>}
-            {pendingNews > 0 && <div><strong>{pendingNews === 1 ? "Una novedad por atender." : `${pendingNews} novedades por atender.`}</strong></div>}
+            {doubt > 0 && <div><strong>{doubt === 1 ? tx("Un estudiante quedó sin confirmar.", "One student was left unconfirmed.") : tx(`${doubt} estudiantes quedaron sin confirmar.`, `${doubt} students were left unconfirmed.`)}</strong>{tx(" Llama a la familia o al conductor ahora.", " Call the family or the driver now.")}</div>}
+            {lateRuns > 0 && <div><strong>{lateRuns === 1 ? tx("Un recorrido no ha salido.", "One run hasn't left.") : tx(`${lateRuns} recorridos no han salido.`, `${lateRuns} runs haven't left.`)}</strong>{tx(" O nadie lo empezó en su teléfono.", " Or nobody started it on their phone.")}</div>}
+            {pendingNews > 0 && <div><strong>{pendingNews === 1 ? tx("Una novedad por atender.", "One notice to settle.") : tx(`${pendingNews} novedades por atender.`, `${pendingNews} notices to settle.`)}</strong></div>}
           </div>
         </div>
       )}
@@ -138,8 +141,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {runs.length === 0 ? (
         <div className="bt-card bt-card-pad bt-in bt-in-2" style={{ textAlign: "center", padding: "36px 22px" }}>
           <div className="bt-tile yellow" style={{ margin: "0 auto 10px" }}><Icon name="calendar" /></div>
-          <div style={{ fontWeight: 650 }}>Nada previsto</div>
-          <div className="bt-muted" style={{ fontSize: 13.5, marginTop: 4 }}>Los días y las horas de salida de cada ruta deciden sus recorridos. <Link href="/dashboard/routes">Ver las rutas</Link></div>
+          <div style={{ fontWeight: 650 }}>{tx("Nada previsto", "Nothing planned")}</div>
+          <div className="bt-muted" style={{ fontSize: 13.5, marginTop: 4 }}>{tx("Los días y las horas de salida de cada ruta deciden sus recorridos. ", "Each route's days and departure times decide its runs. ")}<Link href="/dashboard/routes">{tx("Ver las rutas", "See the routes")}</Link></div>
         </div>
       ) : (
         <div className="bt-run-grid">
@@ -149,27 +152,27 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 <div className="bt-num bt-display" style={{ fontSize: 21, minWidth: 64 }}>{r.time ?? "—"}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <Link href={`/dashboard/routes/${r.routeId}`} className="bt-display" style={{ fontSize: 17, textDecoration: "none" }}>{r.route}</Link>
-                  <div className="bt-muted" style={{ fontSize: 13, marginTop: 2 }}>{LEG_LABEL[r.leg]} · {r.school}</div>
+                  <div className="bt-muted" style={{ fontSize: 13, marginTop: 2 }}>{LEG_LABEL(tx)[r.leg]} · {r.school}</div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
-                    {r.plate ? <span className="bt-plate">{r.plate}</span> : <span className="bt-chip stop">Sin bus</span>}
-                    {r.driver ? <span className="bt-chip"><Icon name="driver" size={12} /> {r.driver.name}</span> : <span className="bt-chip stop">Sin conductor</span>}
+                    {r.plate ? <span className="bt-plate">{r.plate}</span> : <span className="bt-chip stop">{tx("Sin bus", "No bus")}</span>}
+                    {r.driver ? <span className="bt-chip"><Icon name="driver" size={12} /> {r.driver.name}</span> : <span className="bt-chip stop">{tx("Sin conductor", "No driver")}</span>}
                     {r.monitor && <span className="bt-chip"><Icon name="monitor" size={12} /> {r.monitor}</span>}
-                    {r.academy && <span className="bt-chip busy">Academia</span>}
+                    {r.academy && <span className="bt-chip busy">{tx("Academia", "After-school")}</span>}
                   </div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  {r.live ? <span className={`bt-chip ${RUN_CHIP[r.live.status]?.[1] ?? ""}`}>{RUN_CHIP[r.live.status]?.[0] ?? r.live.status}</span>
-                    : r.holiday ? <span className="bt-chip">Sin servicio</span>
-                    : r.late > LATE_MIN ? <span className="bt-chip stop">No ha salido</span> : null}
+                  {r.live ? <span className={`bt-chip ${RUN_CHIP(tx)[r.live.status]?.[1] ?? ""}`}>{RUN_CHIP(tx)[r.live.status]?.[0] ?? r.live.status}</span>
+                    : r.holiday ? <span className="bt-chip">{tx("Sin servicio", "No service")}</span>
+                    : r.late > LATE_MIN ? <span className="bt-chip stop">{tx("No ha salido", "Hasn't left")}</span> : null}
                   {r.live && <div className="bt-muted mono" style={{ fontSize: 12, marginTop: 6 }}>{at(r.live.started_at)}{r.live.ended_at ? `–${at(r.live.ended_at)}` : ""}</div>}
                 </div>
               </div>
               <div style={{ padding: "0 22px 18px" }}>
-                {r.holiday && <div style={{ fontSize: 13.5, marginBottom: 10 }}>{r.holiday}. <Link href="/dashboard/calendar">Días sin bus</Link></div>}
-                {r.late > LATE_MIN && <div className="bt-note stop">Debía salir hace {r.late < 90 ? `${r.late} min` : `${Math.floor(r.late / 60)} h`}.{r.driver?.phone && <> <a href={`tel:${r.driver.phone.replace(/[^\d+]/g, "")}`}>Llamar a {r.driver.name.split(" ")[0]}</a></>}</div>}
-                {r.live?.auto_closed && <div className="bt-note stop">El conductor no terminó este recorrido: lo cerró el sistema. Nadie confirmó que revisó el bus.</div>}
+                {r.holiday && <div style={{ fontSize: 13.5, marginBottom: 10 }}>{r.holiday}. <Link href="/dashboard/calendar">{tx("Días sin bus", "Days without buses")}</Link></div>}
+                {r.late > LATE_MIN && <div className="bt-note stop">{tx("Debía salir hace ", "Should have left ")}{r.late < 90 ? tx(`${r.late} min`, `${r.late} min ago`) : `${Math.floor(r.late / 60)} h`}.{r.driver?.phone && <> <a href={`tel:${r.driver.phone.replace(/[^\d+]/g, "")}`}>{tx("Llamar a ", "Call ")}{r.driver.name.split(" ")[0]}</a></>}</div>}
+                {r.live?.auto_closed && <div className="bt-note stop">{tx("El conductor no terminó este recorrido: lo cerró el sistema. Nadie confirmó que revisó el bus.", "The driver didn't end this run: the system closed it. Nobody confirmed they checked the bus.")}</div>}
                 {r.riders.length === 0 ? (
-                  <div className="bt-muted" style={{ fontSize: 13 }}>Ningún niño va en este recorrido.</div>
+                  <div className="bt-muted" style={{ fontSize: 13 }}>{tx("Ningún estudiante va en este recorrido.", "No student is on this run.")}</div>
                 ) : (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                     {r.riders.map((st, k) => (
@@ -186,14 +189,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 )}
                 {r.incidents.map((inc) => (
                   <div key={inc.id} className={`bt-note${inc.resolved_at ? "" : " stop"}`} style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center" }}>
-                    <span style={{ flex: 1 }}><span className="mono">{at(inc.created_at)}</span> <strong>{INCIDENT_WORD[inc.kind] ?? "Novedad"}</strong>{inc.note ? `: ${inc.note}` : ""}{inc.resolved_at ? ` · Resuelto ${at(inc.resolved_at)}` : ""}</span>
-                    {!inc.resolved_at && <form action={resolveIncident}><input type="hidden" name="id" value={inc.id} /><SubmitButton ghost pending="…" done="">Resuelto</SubmitButton></form>}
+                    <span style={{ flex: 1 }}><span className="mono">{at(inc.created_at)}</span> <strong>{INCIDENT_WORD(tx)[inc.kind] ?? tx("Novedad", "Notice")}</strong>{inc.note ? `: ${inc.note}` : ""}{inc.resolved_at ? tx(` · Resuelto ${at(inc.resolved_at)}`, ` · Settled ${at(inc.resolved_at)}`) : ""}</span>
+                    {!inc.resolved_at && <form action={resolveIncident}><input type="hidden" name="id" value={inc.id} /><SubmitButton ghost pending="…" done="">{tx("Resuelto", "Settled")}</SubmitButton></form>}
                   </div>
                 ))}
                 {r.live && (
                   <div style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}>
-                    <Link href={`/dashboard/reports/${r.live.id}`} className="bt-btn-ghost">Ver el registro</Link>
-                    {r.live.status === "completed" && <form action={reopenRun}><input type="hidden" name="id" value={r.live.id} /><SubmitButton ghost pending="…" done="">Reabrir</SubmitButton></form>}
+                    <Link href={`/dashboard/reports/${r.live.id}`} className="bt-btn-ghost">{tx("Ver el registro", "See the record")}</Link>
+                    {r.live.status === "completed" && <form action={reopenRun}><input type="hidden" name="id" value={r.live.id} /><SubmitButton ghost pending="…" done="">{tx("Reabrir", "Reopen")}</SubmitButton></form>}
                   </div>
                 )}
               </div>

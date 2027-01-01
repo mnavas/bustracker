@@ -1,3 +1,5 @@
+import { getTx } from "@/lib/lang";
+import type { Tx } from "@/lib/i18n";
 import { API_VERSION, body, company, db, fail, guardianDevice, localNow, normalizeCode, ok, type GuardianDevice } from "@/lib/app/core";
 import { AccountError, forgot, inviteInfo, join, login, mailReady, resend, reset, verify } from "@/lib/app/accounts";
 import { childDay, children, history, live, mayView, plan } from "@/lib/app/family";
@@ -26,23 +28,24 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ action: string }> };
 
-const label = (b: Record<string, unknown>, req: Request) =>
-  (typeof b.device === "string" && b.device.trim() ? b.device : (req.headers.get("user-agent") ?? "").includes("Mozilla") ? "Navegador" : "Teléfono").slice(0, 60);
+const label = (tx: Tx, b: Record<string, unknown>, req: Request) =>
+  (typeof b.device === "string" && b.device.trim() ? b.device : (req.headers.get("user-agent") ?? "").includes("Mozilla") ? tx("Navegador", "Browser") : tx("Teléfono", "Phone")).slice(0, 60);
 
-function accountFail(e: unknown) {
+function accountFail(tx: Tx, e: unknown) {
   if (e instanceof AccountError) return fail(e.code, e.message);
   console.error(e);
-  return fail("server", "Algo falló en el servidor. Inténtalo de nuevo.");
+  return fail("server", tx("Algo falló en el servidor. Inténtalo de nuevo.", "Something failed on the server. Try again."));
 }
 
 export async function GET(req: Request, ctx: Ctx) {
+  const tx = await getTx();
   const { action } = await ctx.params;
   const url = new URL(req.url);
 
   if (action === "invite") {
     const code = normalizeCode(url.searchParams.get("code"));
-    if (!code) return fail("invalid", "El código de invitación tiene 8 letras y números.");
-    try { return ok({ app: "bustracker", apiVersion: API_VERSION, ...(await inviteInfo(code)) }); } catch (e) { return accountFail(e); }
+    if (!code) return fail("invalid", tx("El código de invitación tiene 8 letras y números.", "The invitation code has 8 letters and numbers."));
+    try { return ok({ app: "bustracker", apiVersion: API_VERSION, ...(await inviteInfo(code)) }); } catch (e) { return accountFail(tx, e); }
   }
   if (action === "info") {
     const c = await company();
@@ -50,9 +53,9 @@ export async function GET(req: Request, ctx: Ctx) {
   }
 
   const dev = await guardianDevice(req);
-  if (!dev) return fail("unauthorized", "Tu sesión terminó. Vuelve a entrar.");
+  if (!dev) return fail("unauthorized", tx("Tu sesión terminó. Vuelve a entrar.", "Your session ended. Sign in again."));
   const sid = url.searchParams.get("student_id") ?? "";
-  const needChild = async () => (sid && (await mayView(dev.guardian_ids, sid)) ? null : fail("not_found", "No encontramos a ese niño en tu cuenta."));
+  const needChild = async () => (sid && (await mayView(dev.guardian_ids, sid)) ? null : fail("not_found", tx("No encontramos a ese estudiante en tu cuenta.", "We couldn't find that student in your account.")));
 
   switch (action) {
     case "home": return ok(await home(dev));
@@ -84,7 +87,7 @@ export async function GET(req: Request, ctx: Ctx) {
       return ok({ alerts });
     }
   }
-  return fail("not_found", "No existe.");
+  return fail("not_found", tx("No existe.", "Not found."));
 }
 
 async function home(dev: GuardianDevice) {
@@ -107,6 +110,7 @@ async function home(dev: GuardianDevice) {
 }
 
 export async function POST(req: Request, ctx: Ctx) {
+  const tx = await getTx();
   const { action } = await ctx.params;
   const b = await body<Record<string, unknown>>(req);
   const str = (k: string) => (typeof b[k] === "string" ? (b[k] as string).trim() : "");
@@ -115,32 +119,32 @@ export async function POST(req: Request, ctx: Ctx) {
     switch (action) {
       case "join": {
         const code = normalizeCode(b.code);
-        if (!code) return fail("invalid", "El código de invitación tiene 8 letras y números.");
-        return ok(await join(code, String(b.password ?? ""), label(b, req)));
+        if (!code) return fail("invalid", tx("El código de invitación tiene 8 letras y números.", "The invitation code has 8 letters and numbers."));
+        return ok(await join(code, String(b.password ?? ""), label(tx, b, req)));
       }
       case "verify": {
-        const r = await verify({ invite: normalizeCode(b.invite) ?? undefined, email: str("email") || undefined, code: str("code") }, label(b, req));
+        const r = await verify({ invite: normalizeCode(b.invite) ?? undefined, email: str("email") || undefined, code: str("code") }, label(tx, b, req));
         return ok({ step: "done", ...r });
       }
       case "resend":
         await resend({ invite: normalizeCode(b.invite) ?? undefined, email: str("email") || undefined });
         return ok({ sent: true });
       case "login":
-        if (!str("email") || !b.password) return fail("invalid", "Escribe tu correo y tu contraseña.");
-        return ok({ step: "done", ...(await login(str("email"), String(b.password), label(b, req))) });
+        if (!str("email") || !b.password) return fail("invalid", tx("Escribe tu correo y tu contraseña.", "Type your email and your password."));
+        return ok({ step: "done", ...(await login(str("email"), String(b.password), label(tx, b, req))) });
       case "forgot":
-        if (!str("email")) return fail("invalid", "Escribe tu correo.");
+        if (!str("email")) return fail("invalid", tx("Escribe tu correo.", "Type your email."));
         await forgot(str("email"));
         return ok({ sent: true });
       case "reset":
-        return ok({ step: "done", ...(await reset(str("email"), str("code"), String(b.password ?? ""), label(b, req))) });
+        return ok({ step: "done", ...(await reset(str("email"), str("code"), String(b.password ?? ""), label(tx, b, req))) });
     }
   } catch (e) {
-    return accountFail(e);
+    return accountFail(tx, e);
   }
 
   const dev = await guardianDevice(req);
-  if (!dev) return fail("unauthorized", "Tu sesión terminó. Vuelve a entrar.");
+  if (!dev) return fail("unauthorized", tx("Tu sesión terminó. Vuelve a entrar.", "Your session ended. Sign in again."));
   const supa = db();
 
   switch (action) {
@@ -151,17 +155,17 @@ export async function POST(req: Request, ctx: Ctx) {
 
     case "confirm": {
       const sid = str("student_id");
-      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", "No encontramos a ese niño en tu cuenta.");
-      if (typeof b.arrived !== "boolean") return fail("invalid", "Falta la respuesta.");
-      if (!(await familyConfirm(str("run_id"), sid, b.arrived, await company()))) return fail("invalid", "Ese viaje ya no se puede confirmar.");
+      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", tx("No encontramos a ese estudiante en tu cuenta.", "We couldn't find that student in your account."));
+      if (typeof b.arrived !== "boolean") return fail("invalid", tx("Falta la respuesta.", "The answer is missing."));
+      if (!(await familyConfirm(str("run_id"), sid, b.arrived, await company()))) return fail("invalid", tx("Ese viaje ya no se puede confirmar.", "That trip can no longer be confirmed."));
       return ok(await home(dev));
     }
 
     case "push_on": {
       const row = { device_id: dev.id, endpoint: str("endpoint").slice(0, 1000), p256dh: str("p256dh"), auth: str("auth") };
-      if (!pushHostOk(row.endpoint) || !/^[\w-]{80,100}=*$/.test(row.p256dh) || !/^[\w-]{16,40}=*$/.test(row.auth)) return fail("invalid", "Este navegador no permite avisos.");
+      if (!pushHostOk(row.endpoint) || !/^[\w-]{80,100}=*$/.test(row.p256dh) || !/^[\w-]{16,40}=*$/.test(row.auth)) return fail("invalid", tx("Este navegador no permite avisos.", "This browser doesn't allow alerts."));
       const { error } = await supa.from("web_push").upsert(row, { onConflict: "endpoint" });
-      return error ? fail("server", "No pudimos activar los avisos. Inténtalo de nuevo.") : ok({ on: true });
+      return error ? fail("server", tx("No pudimos activar los avisos. Inténtalo de nuevo.", "We couldn't turn on the alerts. Try again.")) : ok({ on: true });
     }
     case "push_off":
       await supa.from("web_push").delete().eq("device_id", dev.id);
@@ -177,19 +181,19 @@ export async function POST(req: Request, ctx: Ctx) {
 
     case "notify": {
       const sid = str("student_id");
-      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", "No encontramos a ese niño en tu cuenta.");
+      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", tx("No encontramos a ese estudiante en tu cuenta.", "We couldn't find that student in your account."));
       await supa.from("student_guardian").update({ notify: !!b.on }).eq("student_id", sid).in("guardian_id", dev.guardian_ids);
       return ok(await home(dev));
     }
 
     case "absence": {
       const sid = str("student_id");
-      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", "No encontramos a ese niño en tu cuenta.");
+      if (!(await mayView(dev.guardian_ids, sid))) return fail("not_found", tx("No encontramos a ese estudiante en tu cuenta.", "We couldn't find that student in your account."));
       const c = await company();
       const today = localNow(c.timezone).date;
       const date = /^\d{4}-\d{2}-\d{2}$/.test(str("date")) ? str("date") : today;
-      if (date < today) return fail("invalid", "Solo puedes avisar para hoy o días que vienen.");
-      if (date > new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10)) return fail("invalid", "Avisa con máximo dos meses de anticipación.");
+      if (date < today) return fail("invalid", tx("Solo puedes avisar para hoy o días que vienen.", "You can only tell us about today or days to come."));
+      if (date > new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10)) return fail("invalid", tx("Avisa con máximo dos meses de anticipación.", "Tell us two months ahead at most."));
       const shift = ["am", "pm", "both"].includes(str("shift")) ? str("shift") : "both";
       const reason = ["sick", "travel", "other"].includes(str("reason")) ? str("reason") : null;
       // Already running legs on that day are too late for the roster; still recorded for the office.
@@ -198,13 +202,13 @@ export async function POST(req: Request, ctx: Ctx) {
         const { data: abs, error } = await supa.from("absence").insert({
           student_id: sid, service_date: date, shift, reason, note: str("note").slice(0, 300) || null, reported_by_guardian_id: dev.guardian_id,
         }).select("id").single();
-        if (error) return fail("server", "No pudimos guardar el aviso. Inténtalo de nuevo.");
+        if (error) return fail("server", tx("No pudimos guardar el aviso. Inténtalo de nuevo.", "We couldn't save the notice. Try again."));
         if (date === today) await applyAbsenceToday(sid, shift, abs.id, today);
-        const when = date === today ? "hoy" : new Intl.DateTimeFormat("es-EC", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
-        const part = shift === "am" ? "la ida" : shift === "pm" ? "el regreso" : "todo el día";
+        const when = date === today ? tx("hoy", "today") : new Intl.DateTimeFormat(tx("es-EC", "en-US"), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+        const part = shift === "am" ? tx("la ida", "going to school") : shift === "pm" ? tx("el regreso", "going home") : tx("todo el día", "all day");
         await alert("absence_ack", {
           studentIds: [sid], only: dev.guardian_ids,
-          text: (n) => ({ title: "Aviso recibido", body: `${n} no viaja ${when} (${part}). El conductor ya lo sabe.` }),
+          text: (n) => ({ title: tx("Aviso recibido", "Notice received"), body: tx(`${n} no viaja ${when} (${part}). El conductor ya lo sabe.`, `${n} isn't riding ${when} (${part}). The driver already knows.`) }),
         });
       }
       const { data } = await supa.from("absence").select("id, service_date, shift, reason, note, created_at").eq("student_id", sid).gte("service_date", today).order("service_date");
@@ -213,7 +217,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
     case "absence_cancel": {
       const { data: a } = await supa.from("absence").select("id, student_id, service_date, shift").eq("id", str("id")).maybeSingle();
-      if (!a || !(await mayView(dev.guardian_ids, a.student_id))) return fail("not_found", "Ese aviso ya no existe.");
+      if (!a || !(await mayView(dev.guardian_ids, a.student_id))) return fail("not_found", tx("Ese aviso ya no existe.", "That notice no longer exists."));
       const c = await company();
       const today = localNow(c.timezone).date;
       // Back on the list only where the bus is still going
@@ -224,7 +228,7 @@ export async function POST(req: Request, ctx: Ctx) {
       return ok({ absences: data ?? [] });
     }
   }
-  return fail("not_found", "No existe.");
+  return fail("not_found", tx("No existe.", "Not found."));
 }
 
 /** Today's runs that already started: take the child off the driver's list now. */

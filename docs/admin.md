@@ -51,7 +51,7 @@ as Taximeter) and writes it to `.env`. To change one later, edit `.env` and run
 
 ## HTTPS and your own domain
 
-Phones on mobile data need an address on the internet, and children's data should travel encrypted.
+Phones on mobile data need an address on the internet, and students' data should travel encrypted.
 On a server with a public address:
 
 1. At your domain provider, create an `A` record (say `buses.example.com`) pointing to the server.
@@ -77,9 +77,9 @@ the companion's list opening without signal.
 ./bustracker backup
 ```
 
-Saves the database (children, runs, accounts) and the files in one
+Saves the database (students, runs, accounts) and the files in one
 `backups/bustracker_<time>.tar.gz`. **Copy it to another computer or a USB drive**, somewhere only you
-can open: it holds the children's data.
+can open: it holds the students' data.
 
 ```bash
 ./bustracker restore backups/bustracker_20270115_180000.tar.gz
@@ -125,7 +125,7 @@ Create another dashboard admin:
 - **Public sign-up is off.** Nobody can make an account from the sign-in page or the API. Admins are
   created only by the install wizard and `add-admin`.
 - **Only admin accounts open the dashboard.** An account without the admin mark (a parent's) is turned away at sign-in, and the database itself gives it no access to the
-  company's data: no children's names, homes or care notes.
+  company's data: no students' names, homes or care notes.
 - Forgot the password? Run `./bustracker add-admin` with a new email, sign in, carry on.
 
 ---
@@ -183,7 +183,7 @@ without being able to read it. The parent app alerts only while it is open.
   you change it), checked every 10 minutes. The attendance record stays until you delete it.
 - **Homes and care notes** are shown to the office and, during today's run, to its driver and companion.
   Never to another family.
-- **A child's health** in a "feels unwell" notice reaches only the office.
+- **A student's health** in a "feels unwell" notice reaches only the office.
 - You answer for this data. In Ecuador that is the Ley Orgánica de Protección de Datos Personales:
   ask families for consent, keep what you need, and end the session of anyone who leaves.
 

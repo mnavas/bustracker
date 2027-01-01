@@ -916,3 +916,9 @@ input[type="checkbox"].fm-switch:checked { background: var(--go); } .fm-switch:c
 .bt-note a { color: inherit; font-weight: 700; }
 .bt-card p a { text-decoration: underline; text-underline-offset: 3px; }
 .fm-actions-row .fm-btn { white-space: nowrap; padding-inline: 10px; }
+
+/* Language button: the other language, in its own name */
+.bt-lang, .fm-lang { background: none; border: 1px solid var(--line, #d9dce6); border-radius: 999px; padding: 7px 13px; min-height: 36px; font: inherit; font-size: 13px; font-weight: 600; color: inherit; cursor: pointer; justify-self: center; }
+.bt-lang.on-dark { border-color: var(--asphalt-line); color: var(--street-muted); padding: 4px 9px; min-height: 30px; font-size: 12px; }
+.fm-lang { border-color: rgba(255,255,255,.28); color: #e8ebf5; min-height: 40px; }
+.fm-gate-stage .fm-lang { position: absolute; top: 14px; right: 14px; z-index: 2; }

@@ -1,3 +1,4 @@
+import { getTx } from "@/lib/lang";
 import { body, db, driverDevice, fail, ok, validPoint } from "@/lib/app/core";
 import { reportIncident } from "@/lib/app/incidents";
 import { board, endRun, ingest, ownRun, runDetail, stopAction, type Fix, type Leg } from "@/lib/app/runs";
@@ -8,10 +9,11 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 async function load(req: Request, ctx: Ctx) {
+  const tx = await getTx();
   const dev = await driverDevice(req);
-  if (!dev) return { error: fail("unauthorized", "Este teléfono ya no está vinculado.") };
+  if (!dev) return { error: fail("unauthorized", tx("Este teléfono ya no está vinculado.", "This phone is no longer linked.")) };
   const own = await ownRun(dev, (await ctx.params).id);
-  if (!own) return { error: fail("not_found", "Este recorrido no es tuyo o ya no es de hoy.") };
+  if (!own) return { error: fail("not_found", tx("Este recorrido no es tuyo o ya no es de hoy.", "This run isn't yours, or it isn't from today.")) };
   return { dev, ...own };
 }
 
@@ -32,6 +34,7 @@ export async function GET(req: Request, ctx: Ctx) {
  * Every answer carries the updated run, so the phone just redraws.
  */
 export async function POST(req: Request, ctx: Ctx) {
+  const tx = await getTx();
   const l = await load(req, ctx);
   if ("error" in l) return l.error;
   const { run, company: c } = l;
@@ -55,9 +58,9 @@ export async function POST(req: Request, ctx: Ctx) {
       return ok({ run: await runDetail(run.id) });
     }
     case "stop": {
-      if (!live) return fail("not_allowed", "Este recorrido ya terminó.");
+      if (!live) return fail("not_allowed", tx("Este recorrido ya terminó.", "This run already ended."));
       const done = await stopAction(run.id, leg, String(b.student_id ?? ""), String(b.do ?? ""), c.timezone, "driver", b.at);
-      if (!done) return fail("invalid", "No encontramos a ese estudiante en este recorrido.");
+      if (!done) return fail("invalid", tx("No encontramos a ese estudiante en este recorrido.", "We couldn't find that student on this run."));
       return ok({ run: await runDetail(run.id) });
     }
     case "incident": {
@@ -69,5 +72,5 @@ export async function POST(req: Request, ctx: Ctx) {
       return ok({ run: await runDetail(run.id) });
     }
   }
-  return fail("invalid", "Acción desconocida.");
+  return fail("invalid", tx("Acción desconocida.", "Unknown action."));
 }

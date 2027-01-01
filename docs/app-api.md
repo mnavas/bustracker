@@ -12,10 +12,12 @@ BusTracker server. Everything is JSON over HTTP(S) on the dashboard's address an
   parent tokens from the account calls below. Signing out (`revoked = true`) takes effect on the
   phone's next call.
 - **What a token can see.** A driver token sees only the runs of that driver's routes (or of the
-  bus the phone was linked to) for today, and the children on those runs. A parent token sees
-  only the children linked to that parent's email, and a bus only while it runs one of their
-  children's routes that day.
-- **Errors** are `{ "error": code, "message": "plain Spanish for the user" }`. The apps show the
+  bus the phone was linked to) for today, and the students on those runs. A parent token sees
+  only the students linked to that parent's email, and a bus only while it runs one of their
+  students' routes that day.
+- **Language:** send `Accept-Language`. Spanish and Portuguese get Spanish, any other language English, and no
+  header Spanish (the apps before 1.3.0). Alerts are written in the language of the family's newest phone.
+- **Errors** are `{ "error": code, "message": "plain words for the user" }`. The apps show the
   message as is.
 
 | `error` | HTTP | Meaning |
@@ -51,17 +53,17 @@ the driver's other phones.
 driver: { name }, bus, date, runs: [...] }`
 
 Today's runs of the driver's routes: route, leg (`to_school` or `from_school`), departure time,
-number of children, and the run's status if it has started.
+number of students, and the run's status if it has started.
 
 ### `POST /api/driver/runs`
 `{ route_id, leg }` → `{ run }`
 
 Starts today's run of that leg, or returns it if it is already going. Morning runs start
 `active`; going-home runs start `boarding` until the driver confirms who got on.
-Children with an absence for that day and leg start as `absent`.
+Students with an absence for that day and leg start as `absent`.
 
 ### `GET /api/driver/runs/:id`
-→ `{ run }` with its stops in order: child (name, care notes, home address and position), status,
+→ `{ run }` with its stops in order: student (name, care notes, home address and position), status,
 times, and `marked_by`: `driver`, `monitor` (the companion), `guardian` (the family), or `gps`, which
 means only that the bus stopped there.
 
@@ -71,12 +73,12 @@ Every answer is `{ run }`, updated, so the phone just redraws.
 | `action` | Body | Does |
 |---|---|---|
 | `positions` | `points: [{ lat, lng, at, speed?, heading?, accuracy? }]` | Stores the trail and the bus position, then checks the next stops: *near home*, then *arrived* (`at` is epoch ms; `speed` m/s). Up to 500 points per call; old points sent late are fine. |
-| `board` | `present: [student_id]` | Going home: those children are on the bus; the rest are no-shows. Run becomes `active`. |
-| `stop` | `student_id, do: "done" \| "board" \| "no_show" \| "skip" \| "undo", at?` | The driver marks a child. `done` over a `gps` mark confirms it and keeps its time. `at` (epoch ms, up to 12 h ago) is when the tap was made. |
+| `board` | `present: [student_id]` | Going home: those students are on the bus; the rest are no-shows. Run becomes `active`. |
+| `stop` | `student_id, do: "done" \| "board" \| "no_show" \| "skip" \| "undo", at?` | The driver marks a student. `done` over a `gps` mark confirms it and keeps its time. `at` (epoch ms, up to 12 h ago) is when the tap was made. |
 | `incident` | `kind, note?, lat?, lng?` | Kinds: `breakdown`, `accident`, `traffic_delay`, `road_closure`, `medical`, `other`. The office and the families on the bus are told. The same notice within 3 minutes counts once. For `medical` the note goes only to the office. |
-| `end` | | Ends the run. Going to school, families of confirmed children get *llegó al colegio*; the rest are told that nobody confirmed. Going home, the families of children not seen getting off (still on the bus, or `no_show`/`skip` after boarding) get *Confirma que … llegó a casa*, and the office an incident with the names. |
+| `end` | | Ends the run. Going to school, families of confirmed students get *llegó al colegio*; the rest are told that nobody confirmed. Going home, the families of students not seen getting off (still on the bus, or `no_show`/`skip` after boarding) get *Confirma que … llegó a casa*, and the office an incident with the names. |
 
-**Near and arrived.** The bus is *near* a child's home when it is within the company's
+**Near and arrived.** The bus is *near* a student's home when it is within the company's
 approach distance or ETA (Settings → Near home; default 800 m or 5 minutes), for the next
 unmarked stop only. It has *arrived* when it stays within the arrival radius (default 60 m) for
 the arrival time (default 15 s), counted from the points' own timestamps. Each fires once per
@@ -86,7 +88,7 @@ stop. A person's mark always wins over the GPS, and points less accurate than 15
 
 ## Companion
 
-The adult who rides with the children. Token from `POST /api/companion/pair { code }` (a one-time code
+The adult who rides with the students. Token from `POST /api/companion/pair { code }` (a one-time code
 from Buses y personal → Acompañantes). They see today's runs of the routes they are set on.
 
 | Call | Body | Does |
@@ -127,7 +129,7 @@ up can be sent a new invitation.
 | Call | Answer |
 |---|---|
 | `GET /api/family/home` | `{ company, parent: { name, phone, email }, today, last_alert_at, children: [...] }`. Each child: `id, name, photo_url, school, notify`, `legs` (today's rides: route, leg, time, run status, the child's stop status, times, `absent`, and `confirmed`: a person said so, not only the GPS; since 0.3.0), `status: { kind, label }` (one line for the card), `absences` today, `watch_runs`. |
-| `GET /api/family/live?student_id=` | `{ stale_after_s, runs: [...] }`, only runs going now: plate, driver's name, `bus: { lat, lng, updated_at, fresh }`, `riding`, the child's `stop` (status, `confirmed`, times, home position), `eta_min` and `distance_m` (while waiting and the position is fresh), the school's position |
+| `GET /api/family/live?student_id=` | `{ stale_after_s, runs: [...] }`, only runs going now: plate, driver's name, `bus: { lat, lng, updated_at, fresh }`, `riding`, the student's `stop` (status, `confirmed`, times, home position), `eta_min` and `distance_m` (while waiting and the position is fresh), the school's position |
 | `GET /api/family/alerts[?after=]` | `{ alerts: [{ id, kind, title, body, student_id, run_id, created_at }] }`, newest first, last 50 |
 | `GET /api/family/history?student_id=` | `{ history: [...] }` for the last 31 days (each with `run_status`, since 0.2.1) and `plan` (the weekly rides) |
 | `GET /api/family/absences?student_id=` | `{ absences }` from today on |

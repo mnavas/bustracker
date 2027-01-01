@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2027-01-01 · Two languages
 
+Run `./bustracker update`. Your data stays, and your dashboard stays in Spanish until you change it in **Ajustes**.
+
+- **BusTracker in English too:** the dashboard, the companion's page, the families' page, emails and alerts. Each
+  phone uses its own language, with a button to change it; each family's alerts arrive in the language of their
+  phone. The office chooses its own in **Ajustes → Idioma**. The public page has an English version.
+- **"Estudiantes" instead of "niños"** everywhere: the bus also carries middle and high school students.
+- The Excel import understands English column titles.
+- **Driver app 1.3.0 and family app 1.3.0**, in both languages. Older ones keep working, in Spanish.
 - **The phone apps can be downloaded from inside BusTracker:** the page a driver's code opens, the families'
   page (sign-in, invitation and account), and a line beside the driver's code in the office.
   **Ajustes** has a card with both apps and a QR to scan.

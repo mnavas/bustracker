@@ -4,7 +4,7 @@ This guide walks you through installing BusTracker and getting your company serv
 programming knowledge required.
 
 > **One install = one transport company.** Everything runs on your own server; there is no shared
-> cloud, and the children's data never leaves your infrastructure.
+> cloud, and the students' data never leaves your infrastructure.
 
 ---
 
@@ -111,14 +111,15 @@ sign-up: only accounts created with the wizard or `./bustracker add-admin` can o
 
 ## Step 3 — Set up the company
 
-From here on the dashboard is in Spanish, and so is its guide:
+The dashboard opens in your browser's language, Spanish or English. The button at the bottom of the menu
+changes it for you; **Settings → Language** sets it for the office. Names below are the Spanish ones. The guide is in Spanish:
 **[Guía para la empresa](guia.md#preparar-la-empresa)**. In short, following the checklist on **Inicio**:
 
 1. **Ajustes**: company name, the office's phone, time zone.
 2. **Colegios**: each school, marked on the map.
 3. **Buses y personal**: buses, drivers, companions.
-4. **Niños**: one by one, or paste the list from Excel; each home marked on the map.
-5. **Rutas**: days, times, bus, driver, companion, and the children in order.
+4. **Estudiantes**: one by one, or paste the list from Excel; each home marked on the map.
+5. **Rutas**: days, times, bus, driver, companion, and the students in order.
 
 If Ajustes warns that phones can't open this address, fix it before linking any phone
 ([admin.md](admin.md#the-server-address)).
@@ -127,9 +128,9 @@ If Ajustes warns that phones can't open this address, fix it before linking any 
 
 ## Step 4 — Try it before going live
 
-1. **Niños → Por completar** is empty, and each route's map shows its stops in a sensible order.
+1. **Estudiantes → Por completar** is empty, and each route's map shows its stops in a sensible order.
 2. Link one companion's phone (**Buses y personal → Acompañantes → Mostrar código**), and invite
-   yourself as the family of a test child.
+   yourself as the family of a test student.
 3. Do one real trip with a companion who also keeps the paper list. Compare the two afterwards in
    **Reportes → Registro**.
 4. Run `./bustracker backup` and copy the file off the server.

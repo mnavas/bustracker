@@ -1,3 +1,4 @@
+import type { Tx } from "@/lib/i18n";
 /* Numbers for the reports. Pure functions: tested in tests/unit. */
 
 export type Leg = "to_school" | "from_school";
@@ -17,11 +18,11 @@ export function outcome(leg: Leg, runStatus: string, s: StopRow): Outcome {
   return runStatus === "completed" ? "open" : "waiting";
 }
 
-export const OUTCOME: Record<Outcome, { label: string; tone: string }> = {
-  confirmed: { label: "Confirmado", tone: "go" }, gps: { label: "Solo GPS", tone: "yellow" }, open: { label: "Sin confirmar", tone: "stop" },
-  missed: { label: "No viajó", tone: "" }, absent: { label: "La familia avisó", tone: "" }, waiting: { label: "En curso", tone: "busy" },
-};
-export const MARKED: Record<string, string> = { gps: "GPS", driver: "Conductor", monitor: "Acompañante", guardian: "Familia" };
+export const OUTCOME = (tx: Tx): Record<Outcome, { label: string; tone: string }> => ({
+  confirmed: { label: tx("Confirmado", "Confirmed"), tone: "go" }, gps: { label: tx("Solo GPS", "GPS only"), tone: "yellow" }, open: { label: tx("Sin confirmar", "Not confirmed"), tone: "stop" },
+  missed: { label: tx("No viajó", "Didn't ride"), tone: "" }, absent: { label: tx("La familia avisó", "The family said so"), tone: "" }, waiting: { label: tx("En curso", "Under way"), tone: "busy" },
+});
+export const MARKED = (tx: Tx): Record<string, string> => ({ gps: "GPS", driver: tx("Conductor", "Driver"), monitor: tx("Acompañante", "Companion"), guardian: tx("Familia", "Family") });
 
 /** Minutes from local midnight of an instant. */
 export function localMinutes(iso: string, tz: string): number {

@@ -1,24 +1,27 @@
 "use client";
 
+import { LangButton, useTx } from "@/components/lang";
+import type { Tx } from "@/lib/i18n";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, Icon, Wordmark, type IconName } from "@/components/brand";
 
-const NAV: { href: string; label: string; icon: IconName; }[] = [
-  { href: "/dashboard", label: "Inicio", icon: "overview" },
-  { href: "/dashboard/map", label: "Mapa en vivo", icon: "map" },
-  { href: "/dashboard/runs", label: "Hoy", icon: "calendar" },
-  { href: "/dashboard/routes", label: "Rutas", icon: "route" },
-  { href: "/dashboard/students", label: "Niños", icon: "student" },
-  { href: "/dashboard/fleet", label: "Buses y personal", icon: "bus" },
-  { href: "/dashboard/schools", label: "Colegios", icon: "school" },
-  { href: "/dashboard/calendar", label: "Días sin bus", icon: "pause" },
-  { href: "/dashboard/reports", label: "Reportes", icon: "report" },
-  { href: "/dashboard/settings", label: "Ajustes", icon: "settings" },
+const NAV = (tx: Tx): { href: string; label: string; icon: IconName; }[] => [
+  { href: "/dashboard", label: tx("Inicio", "Home"), icon: "overview" },
+  { href: "/dashboard/map", label: tx("Mapa en vivo", "Live map"), icon: "map" },
+  { href: "/dashboard/runs", label: tx("Hoy", "Today"), icon: "calendar" },
+  { href: "/dashboard/routes", label: tx("Rutas", "Routes"), icon: "route" },
+  { href: "/dashboard/students", label: tx("Estudiantes", "Students"), icon: "student" },
+  { href: "/dashboard/fleet", label: tx("Buses y personal", "Buses and staff"), icon: "bus" },
+  { href: "/dashboard/schools", label: tx("Colegios", "Schools"), icon: "school" },
+  { href: "/dashboard/calendar", label: tx("Días sin bus", "Days without buses"), icon: "pause" },
+  { href: "/dashboard/reports", label: tx("Reportes", "Reports"), icon: "report" },
+  { href: "/dashboard/settings", label: tx("Ajustes", "Settings"), icon: "settings" },
 ];
 
 export default function Sidebar({ email }: { email: string | null }) {
+  const tx = useTx();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -34,12 +37,12 @@ export default function Sidebar({ email }: { email: string | null }) {
       <div className="bt-side-brand">
         <Wordmark />
         <small className="bt-side-sub">
-          Panel de la empresa
+          {tx("Panel de la empresa", "Company dashboard")}
         </small>
       </div>
 
       <nav className="bt-side-nav">
-        {NAV.map((item) => {
+        {NAV(tx).map((item) => {
           const active =
             item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href);
           return (
@@ -68,7 +71,7 @@ export default function Sidebar({ email }: { email: string | null }) {
         >
           <Avatar name={email ?? "Admin"} size={32} />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12, color: "var(--street-muted)" }}>Tu cuenta</div>
+            <div style={{ fontSize: 12, color: "var(--street-muted)" }}>{tx("Tu cuenta", "Your account")}</div>
             <div
               title={email ?? ""}
               style={{ fontSize: 13, color: "var(--street-ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
@@ -76,10 +79,11 @@ export default function Sidebar({ email }: { email: string | null }) {
               {email ?? "Admin"}
             </div>
           </div>
+          <LangButton short className="bt-lang on-dark" />
           <button
             onClick={logout}
-            title="Salir"
-            aria-label="Salir"
+            title={tx("Salir", "Sign out")}
+            aria-label={tx("Salir", "Sign out")}
             style={{
               background: "transparent",
               border: 0,

@@ -3,10 +3,11 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let d = {};
+  const en = (self.navigator.language || "es").startsWith("en");
   try { d = e.data.json(); } catch { /* shown with the default text */ }
-  e.waitUntil(self.registration.showNotification(d.title || "Aviso del bus escolar", {
-    body: d.body || "Abre la página para verlo.", tag: d.tag, renotify: !!d.tag, icon: "/icon-192.png", badge: "/icon-192.png",
-    lang: "es", vibrate: [120, 60, 120],
+  e.waitUntil(self.registration.showNotification(d.title || (en ? "School bus alert" : "Aviso del bus escolar"), {
+    body: d.body || (en ? "Open the page to see it." : "Abre la página para verlo."), tag: d.tag, renotify: !!d.tag, icon: "/icon-192.png", badge: "/icon-192.png",
+    vibrate: [120, 60, 120],
   }));
 });
 self.addEventListener("notificationclick", (e) => {

@@ -1,4 +1,5 @@
 /* Reads the runs of a period for the reports page and its CSV. */
+import { officeTx } from "@/lib/lang";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayIn } from "@/lib/format";
 import { addDays, day, lateBy, tally, type Leg, type StopRow } from "@/lib/reports";
@@ -48,10 +49,11 @@ export async function reportData(q: { from?: string; to?: string; route?: string
 
 type Page = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
 async function all(page: (from: number, to: number) => Page): Promise<Record<string, unknown>[]> {
+  const tx = await officeTx();
   const out: Record<string, unknown>[] = [];
   for (let i = 0; ; i += 1000) {
     const { data, error } = await page(i, i + 999);
-    if (error) throw new Error(`No se pudo leer el reporte: ${error.message}`);
+    if (error) throw new Error(tx(`No se pudo leer el reporte: ${error.message}`, `The report couldn't be read: ${error.message}`));
     out.push(...(data as Record<string, unknown>[] ?? []));
     if ((data ?? []).length < 1000) return out;
   }

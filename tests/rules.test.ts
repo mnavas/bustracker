@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addDays, cell, confirmedShare, csv, day, lateBy, outcome, tally, type StopRow } from "../lib/reports";
 import { blocked, cells, coordinates, parseRoster } from "../lib/roster";
+import { makeTx, langFrom } from "../lib/i18n";
 import { allow, forgive } from "../lib/app/limit";
 
+const tx = makeTx("es");
 const stop = (p: Partial<StopRow>): StopRow => ({ status: "pending", marked_by: null, boarded_at: null, dropped_at: null, ...p });
 
 test("only a person's mark counts as confirmed", () => {
@@ -48,7 +50,7 @@ test("CSV cells can't become formulas or break the row", () => {
 });
 
 test("a list pasted from Excel", () => {
-  const { rows, error } = parseRoster("Apellidos\tNombres\tCurso\tDirección domiciliaria\tUbicación\tRepresentante\tCelular\tCorreo electrónico\nPérez\tAna\t2do\tKennedy\t-2.1700, -79.9000\tMaría Pérez\t0991234567\tMARIA@example.com\n\nVera\tBruno\t3ro\t\tcasa azul\t\t099\tno-es-correo\nPerez\tANA\t\t\t\t\t\t\n");
+  const { rows, error } = parseRoster(tx, "Apellidos\tNombres\tCurso\tDirección domiciliaria\tUbicación\tRepresentante\tCelular\tCorreo electrónico\nPérez\tAna\t2do\tKennedy\t-2.1700, -79.9000\tMaría Pérez\t0991234567\tMARIA@example.com\n\nVera\tBruno\t3ro\t\tcasa azul\t\t099\tno-es-correo\nPerez\tANA\t\t\t\t\t\t\n");
   assert.equal(error, null);
   assert.equal(rows.length, 3);
   assert.deepEqual([rows[0].student, rows[0].grade, rows[0].lat, rows[0].lng, rows[0].guardian, rows[0].phone, rows[0].email], ["Ana Pérez", "2do", -2.17, -79.9, "María Pérez", "0991234567", "maria@example.com"]);
@@ -60,8 +62,8 @@ test("a list pasted from Excel", () => {
 test("CSV with quotes, semicolons, and no headers", () => {
   assert.deepEqual(cells('a;b\n"x;1";"di ""no"""'), [["a", "b"], ["x;1", 'di "no"']]);
   assert.deepEqual(cells("a,b\r\n1,2"), [["a", "b"], ["1", "2"]]);
-  assert.match(parseRoster("Ana\t2do\nBruno\t3ro").error!, /Estudiante/);
-  assert.match(parseRoster("Estudiante").error!, /títulos/);
+  assert.match(parseRoster(tx, "Ana\t2do\nBruno\t3ro").error!, /Estudiante/);
+  assert.match(parseRoster(tx, "Estudiante").error!, /títulos/);
 });
 
 test("coordinates", () => {
@@ -76,4 +78,22 @@ test("ten tries, then wait", () => {
   assert.ok(allow("k", 10, 1000, 2000));
   forgive("k");
   assert.ok(allow("k", 1, 1000, 2001));
+});
+
+test("the language: the phone's, and Spanish when it doesn't say", () => {
+  assert.equal(langFrom(null), null);
+  assert.equal(langFrom("es-EC,es;q=0.9,en;q=0.8"), "es");
+  assert.equal(langFrom("en-US,en;q=0.9,es;q=0.8"), "en");
+  assert.equal(langFrom("de-DE,de;q=0.9,en;q=0.8"), "en");
+  assert.equal(langFrom("fr"), "en");
+  assert.equal(langFrom("pt-BR,pt;q=0.9"), "es");
+  assert.equal(makeTx("en")("Guardar", "Save"), "Save");
+});
+
+test("a list with English titles", () => {
+  const { rows, error } = parseRoster(makeTx("en"), "Student\tGrade\tAddress\tCoordinates\tGuardian\tPhone\tEmail\nAna Pérez\t9\tOak St\t-2.1700, -79.9000\tMaría\t099\tm@example.com\nAna Pérez\t9\t\t\t\t\t");
+  assert.equal(error, null);
+  assert.deepEqual([rows[0].student, rows[0].grade, rows[0].address, rows[0].lat, rows[0].guardian, rows[0].phone, rows[0].email], ["Ana Pérez", "9", "Oak St", -2.17, "María", "099", "m@example.com"]);
+  assert.equal(blocked(rows[1]), true);
+  assert.deepEqual(rows[1].problems, ["repeated in the list"]);
 });

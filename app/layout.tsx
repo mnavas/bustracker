@@ -6,6 +6,7 @@ import "@fontsource-variable/lexend";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import { getLang } from "@/lib/lang";
 
 export const metadata: Metadata = {
   title: "BusTracker",
@@ -15,11 +16,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0f1630" };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es">
+    <html lang={await getLang()} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

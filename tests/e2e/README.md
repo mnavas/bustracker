@@ -1,6 +1,6 @@
 # End-to-end tests
 
-They play a whole school day against a real install, and **erase every child, route and run in it**.
+They play a whole school day against a real install, and **erase every student, route and run in it**.
 Use a copy made for testing, never the company's server.
 
 1. Install a second copy in another folder: `./bustracker install`, admin `owner@example.com`,

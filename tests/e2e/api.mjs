@@ -179,4 +179,7 @@ await C('logout', {})
 ok((await C('me')).status === 401, 'the companion signs out')
 ok((await F('push_on', { endpoint: 'https://169.254.169.254/latest', p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) })).status >= 400, "a parent can't point the server at another address")
 
+// Each phone reads its own language; no header (the apps before 1.3.0) means Spanish
+const wrong = async (h) => (await (await fetch(W + '/api/family/login', { method: 'POST', headers: { ...J, 'X-Forwarded-For': '10.9.9.' + (h ? h.length : 1), ...(h ? { 'Accept-Language': h } : {}) }, body: JSON.stringify({ email: 'nobody@example.com', password: 'wrong-one' }) })).json()).message
+ok(/Wrong email/.test(await wrong('en-US')) && /^Correo/.test(await wrong('pt-BR')) && /^Correo/.test(await wrong('')), 'errors are in the language of the phone')
 console.log(`\n${n} checks passed`)

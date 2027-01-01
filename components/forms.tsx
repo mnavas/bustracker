@@ -3,14 +3,15 @@
 /* Small form helpers: a submit button that shows progress and then "Saved",
    and a print button. Server actions keep working without JavaScript. */
 
+import { useTx } from "@/components/lang";
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Icon, type IconName } from "@/components/brand";
 
 export function SubmitButton({
   children,
-  pending: pendingLabel = "Guardando…",
-  done = "Guardado",
+  pending: pendingText,
+  done: doneText,
   icon,
   ghost = false,
   className = "",
@@ -22,6 +23,8 @@ export function SubmitButton({
   ghost?: boolean;
   className?: string;
 }) {
+  const tx = useTx();
+  const pendingLabel = pendingText ?? tx("Guardando…", "Saving…"), done = doneText ?? tx("Guardado", "Saved");
   const { pending } = useFormStatus();
   const [saved, setSaved] = useState(false);
   const was = useRef(false);
@@ -50,10 +53,11 @@ export function SubmitButton({
   );
 }
 
-export function PrintButton({ label = "Imprimir" }: { label?: string }) {
+export function PrintButton({ label }: { label?: string }) {
+  const tx = useTx();
   return (
     <button type="button" className="bt-btn-ghost bt-no-print" onClick={() => window.print()}>
-      <Icon name="print" size={16} /> {label}
+      <Icon name="print" size={16} /> {label ?? tx("Imprimir", "Print")}
     </button>
   );
 }

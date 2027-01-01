@@ -1,3 +1,4 @@
+import { officeTx } from "@/lib/lang";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createBus, createPerson, revokeDevice, setBusDriver, toggleStatus } from "@/lib/actions";
@@ -11,22 +12,24 @@ type Tab = "buses" | "drivers" | "monitors";
 type Person = { id: string; name: string; phone: string | null; licence_no?: string | null; status: string };
 type Bus = { id: string; plate: string; make: string | null; model: string | null; color: string | null; capacity: number | null; status: string; current_driver_id: string | null };
 
-function StatusButton({ table, id, status }: { table: string; id: string; status: string }) {
+async function StatusButton({ table, id, status }: { table: string; id: string; status: string }) {
+  const tx = await officeTx();
   return (
     <form action={toggleStatus}>
       <input type="hidden" name="table" value={table} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
       {status === "active" ? (
-        <SubmitButton ghost className="danger" icon="pause" pending="…" done="">Suspender</SubmitButton>
+        <SubmitButton ghost className="danger" icon="pause" pending="…" done="">{tx("Suspender", "Suspend")}</SubmitButton>
       ) : (
-        <SubmitButton ghost className="good" icon="play" pending="…" done="">Reactivar</SubmitButton>
+        <SubmitButton ghost className="good" icon="play" pending="…" done="">{tx("Reactivar", "Reactivate")}</SubmitButton>
       )}
     </form>
   );
 }
 
 export default async function FleetPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const tx = await officeTx();
   const { tab: t } = await searchParams;
   const tab: Tab = t === "drivers" || t === "monitors" ? t : "buses";
   const supa = createAdminClient();
@@ -41,9 +44,9 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const ago = (iso: string | null) => {
-    if (!iso) return "sin usar";
+    if (!iso) return tx("sin usar", "not used");
     const m = Math.round((now - new Date(iso).getTime()) / 60000);
-    return m < 2 ? "en línea" : m < 60 ? `visto hace ${m} min` : m < 1440 ? `visto hace ${Math.round(m / 60)} h` : `visto hace ${Math.round(m / 1440)} d`;
+    return m < 2 ? tx("en línea", "online") : m < 60 ? tx(`visto hace ${m} min`, `seen ${m} min ago`) : m < 1440 ? tx(`visto hace ${Math.round(m / 60)} h`, `seen ${Math.round(m / 60)} h ago`) : tx(`visto hace ${Math.round(m / 1440)} d`, `seen ${Math.round(m / 1440)} d ago`);
   };
   const busList = (buses ?? []) as Bus[];
   const driverList = (drivers ?? []) as Person[];
@@ -53,17 +56,17 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   const activeDrivers = driverList.filter((d) => d.status === "active");
 
   const tabs: { id: Tab; label: string; icon: "bus" | "driver" | "monitor"; n: number }[] = [
-    { id: "buses", label: "Buses", icon: "bus", n: busList.length },
-    { id: "drivers", label: "Conductores", icon: "driver", n: driverList.length },
-    { id: "monitors", label: "Acompañantes", icon: "monitor", n: monitorList.length },
+    { id: "buses", label: tx("Buses", "Buses"), icon: "bus", n: busList.length },
+    { id: "drivers", label: tx("Conductores", "Drivers"), icon: "driver", n: driverList.length },
+    { id: "monitors", label: tx("Acompañantes", "Companions"), icon: "monitor", n: monitorList.length },
   ];
 
   return (
     <section>
       <div className="bt-page-head bt-in">
         <div>
-          <h1 className="bt-h1">Buses y personal</h1>
-          <p>Tus vehículos, quién los maneja y los adultos que acompañan a los niños.</p>
+          <h1 className="bt-h1">{tx("Buses y personal", "Buses and staff")}</h1>
+          <p>{tx("Tus vehículos, quién los maneja y los adultos que acompañan a los estudiantes.", "Your vehicles, who drives them and the adults who ride with the students.")}</p>
         </div>
       </div>
 
@@ -78,24 +81,24 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
       {tab === "buses" && (
         <>
           <details className="bt-add bt-in bt-in-2" open={busList.length === 0} style={{ marginBottom: 16 }}>
-            <summary><span className="bt-btn"><Icon name="plus" size={17} /> Agregar un bus</span></summary>
+            <summary><span className="bt-btn"><Icon name="plus" size={17} />{tx(" Agregar un bus", " Add a bus")}</span></summary>
             <div className="bt-add-body bt-card bt-card-pad" style={{ marginTop: 12 }}>
               <form action={createBus} style={{ display: "grid", gap: 14 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
-                  <label className="bt-field"><span>Placa *</span><input className="bt-input mono" name="plate" required placeholder="GAB-1234" style={{ textTransform: "uppercase" }} /></label>
-                  <label className="bt-field"><span>Marca</span><input className="bt-input" name="make" placeholder="Toyota" /></label>
-                  <label className="bt-field"><span>Modelo</span><input className="bt-input" name="model" placeholder="Hiace" /></label>
-                  <label className="bt-field"><span>Color</span><input className="bt-input" name="color" placeholder="Amarillo" /></label>
-                  <label className="bt-field"><span>Asientos</span><input className="bt-input mono" name="capacity" type="number" min={1} placeholder="18" /></label>
+                  <label className="bt-field"><span>{tx("Placa *", "Plate *")}</span><input className="bt-input mono" name="plate" required placeholder="GAB-1234" style={{ textTransform: "uppercase" }} /></label>
+                  <label className="bt-field"><span>{tx("Marca", "Make")}</span><input className="bt-input" name="make" placeholder="Toyota" /></label>
+                  <label className="bt-field"><span>{tx("Modelo", "Model")}</span><input className="bt-input" name="model" placeholder="Hiace" /></label>
+                  <label className="bt-field"><span>{tx("Color", "Colour")}</span><input className="bt-input" name="color" placeholder={tx("Amarillo", "Yellow")} /></label>
+                  <label className="bt-field"><span>{tx("Asientos", "Seats")}</span><input className="bt-input mono" name="capacity" type="number" min={1} placeholder="18" /></label>
                 </div>
                 <label className="bt-field" style={{ maxWidth: 320 }}>
-                  <span>Conductor habitual</span>
+                  <span>{tx("Conductor habitual", "Usual driver")}</span>
                   <select className="bt-input" name="driver_id" defaultValue="">
-                    <option value="">Ninguno todavía</option>
+                    <option value="">{tx("Ninguno todavía", "None yet")}</option>
                     {activeDrivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </label>
-                <div><SubmitButton icon="plus" pending="Agregando…" done="Agregado">Agregar bus</SubmitButton></div>
+                <div><SubmitButton icon="plus" pending={tx("Agregando…", "Adding…")} done={tx("Agregado", "Added")}>{tx("Agregar bus", "Add bus")}</SubmitButton></div>
               </form>
             </div>
           </details>
@@ -113,19 +116,19 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                           <span style={{ fontWeight: 600, fontSize: 14 }}>{[b.make, b.model].filter(Boolean).join(" ") || "—"}</span>
                         </div>
                         <div className="bt-muted" style={{ fontSize: 12.5, marginTop: 5 }}>
-                          {[b.capacity && `${b.capacity} asientos`, b.color, rs.length && `Rutas: ${rs.join(", ")}`].filter(Boolean).join(" · ") || "\u00a0"}
+                          {[b.capacity && tx(`${b.capacity} asientos`, `${b.capacity} seats`), b.color, rs.length && tx(`Rutas: ${rs.join(", ")}`, `Routes: ${rs.join(", ")}`)].filter(Boolean).join(" · ") || "\u00a0"}
                         </div>
                       </div>
                       <form action={setBusDriver} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <input type="hidden" name="id" value={b.id} />
                         <Icon name="driver" size={15} />
-                        <select className="bt-input bt-select-inline" name="driver_id" defaultValue={b.current_driver_id ?? ""} aria-label="Conductor">
-                          <option value="">Sin conductor</option>
+                        <select className="bt-input bt-select-inline" name="driver_id" defaultValue={b.current_driver_id ?? ""} aria-label={tx("Conductor", "Driver")}>
+                          <option value="">{tx("Sin conductor", "No driver")}</option>
                           {driverList.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                         </select>
-                        <SubmitButton ghost pending="…" done="✓">Cambiar</SubmitButton>
+                        <SubmitButton ghost pending="…" done="✓">{tx("Cambiar", "Change")}</SubmitButton>
                       </form>
-                      {b.status === "active" ? <span className="bt-chip go">En servicio</span> : <span className="bt-chip stop">Suspendido</span>}
+                      {b.status === "active" ? <span className="bt-chip go">{tx("En servicio", "In service")}</span> : <span className="bt-chip stop">{tx("Suspendido", "Suspended")}</span>}
                       <StatusButton table="bus" id={b.id} status={b.status} />
                     </div>
                   );
@@ -143,17 +146,17 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
         return (
           <>
             <details className="bt-add bt-in bt-in-2" open={list.length === 0} style={{ marginBottom: 16 }}>
-              <summary><span className="bt-btn"><Icon name="plus" size={17} /> Agregar {isDriver ? "un conductor" : "un acompañante"}</span></summary>
+              <summary><span className="bt-btn"><Icon name="plus" size={17} />{tx(" Agregar ", " Add ")}{isDriver ? tx("un conductor", "a driver") : tx("un acompañante", "a companion")}</span></summary>
               <div className="bt-add-body bt-card bt-card-pad" style={{ marginTop: 12 }}>
                 <form action={createPerson} style={{ display: "grid", gap: 14 }}>
                   <input type="hidden" name="kind" value={noun} />
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
-                    <label className="bt-field"><span>Nombre completo *</span><input className="bt-input" name="name" required placeholder={isDriver ? "Carlos Ruiz" : "Rosa Vera"} /></label>
-                    {isDriver && <label className="bt-field"><span>Licencia</span><input className="bt-input mono" name="licence_no" placeholder="EC-123456" /></label>}
-                    <label className="bt-field"><span>Teléfono</span><input className="bt-input" name="phone" type="tel" placeholder="0990 000 001" /></label>
+                    <label className="bt-field"><span>{tx("Nombre completo *", "Full name *")}</span><input className="bt-input" name="name" required placeholder={isDriver ? "Carlos Ruiz" : "Rosa Vera"} /></label>
+                    {isDriver && <label className="bt-field"><span>{tx("Licencia", "Licence")}</span><input className="bt-input mono" name="licence_no" placeholder="EC-123456" /></label>}
+                    <label className="bt-field"><span>{tx("Teléfono", "Phone")}</span><input className="bt-input" name="phone" type="tel" placeholder="0990 000 001" /></label>
                   </div>
-                  {!isDriver && <small className="bt-muted" style={{ fontSize: 12.5 }}>Viaja con los niños y marca quién sube y quién baja. El Acuerdo 2022-00041-A pide uno, del personal del colegio, para Inicial, Preparatoria y Elemental.</small>}
-                  <div><SubmitButton icon="plus" pending="Agregando…" done="Agregado">Agregar</SubmitButton></div>
+                  {!isDriver && <small className="bt-muted" style={{ fontSize: 12.5 }}>{tx("Viaja con los estudiantes y marca quién sube y quién baja. El Acuerdo 2022-00041-A pide uno, del personal del colegio, para Inicial, Preparatoria y Elemental.", "Rides with the students and marks who gets on and off. In Ecuador, Acuerdo 2022-00041-A asks for one, from the school's staff, for Inicial, Preparatoria and Elemental.")}</small>}
+                  <div><SubmitButton icon="plus" pending={tx("Agregando…", "Adding…")} done={tx("Agregado", "Added")}>{tx("Agregar", "Add")}</SubmitButton></div>
                 </form>
               </div>
             </details>
@@ -162,8 +165,8 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                 <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}>
                   <div className="bt-tile yellow"><Icon name="phone" /></div>
                   <div>
-                    <h2 className="bt-h2" style={{ margin: 0 }}>Vincular el teléfono de un conductor</h2>
-                    <div className="bt-muted" style={{ fontSize: 13.5 }}>La app comparte la ubicación del bus durante el recorrido y muestra la lista de niños. Un teléfono nuevo reemplaza al anterior.</div>
+                    <h2 className="bt-h2" style={{ margin: 0 }}>{tx("Vincular el teléfono de un conductor", "Link a driver's phone")}</h2>
+                    <div className="bt-muted" style={{ fontSize: 13.5 }}>{tx("La app comparte la ubicación del bus durante el recorrido y muestra la lista de estudiantes. Un teléfono nuevo reemplaza al anterior.", "The app shares the bus's location during the run and shows the list of students. A new phone replaces the previous one.")}</div>
                   </div>
                 </div>
                 <DriverPairing
@@ -177,8 +180,8 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                 <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}>
                   <div className="bt-tile yellow"><Icon name="phone" /></div>
                   <div>
-                    <h2 className="bt-h2" style={{ margin: 0 }}>La lista en el teléfono del acompañante</h2>
-                    <div className="bt-muted" style={{ fontSize: 13.5 }}>Se abre en el navegador, sin instalar nada. Solo ve los recorridos de sus rutas, y solo el día que ocurren. Su teléfono no comparte la ubicación.</div>
+                    <h2 className="bt-h2" style={{ margin: 0 }}>{tx("La lista en el teléfono del acompañante", "The list on the companion's phone")}</h2>
+                    <div className="bt-muted" style={{ fontSize: 13.5 }}>{tx("Se abre en el navegador, sin instalar nada. Solo ve los recorridos de sus rutas, y solo el día que ocurren. Su teléfono no comparte la ubicación.", "It opens in the browser, with nothing to install. It only shows the runs of their routes, and only on the day. Their phone doesn't share its location.")}</div>
                   </div>
                 </div>
                 <CompanionPairing people={list.filter((m) => m.status === "active").map((m) => ({ id: m.id, name: m.name, routes: routesOf("default_monitor_id", m.id) }))} />
@@ -196,21 +199,21 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 650, fontSize: 15 }}>{p.name}</div>
                           <div className="bt-muted" style={{ fontSize: 12.5, marginTop: 3 }}>
-                            {[p.licence_no, p.phone].filter(Boolean).join(" · ") || "Sin teléfono"}
+                            {[p.licence_no, p.phone].filter(Boolean).join(" · ") || tx("Sin teléfono", "No phone")}
                           </div>
                         </div>
                         <div style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                           {bus && <span className="bt-plate">{bus.plate}</span>}
-                          <span className="bt-muted">{rs.length ? rs.join(", ") : "Sin ruta"}</span>
+                          <span className="bt-muted">{rs.length ? rs.join(", ") : tx("Sin ruta", "No route")}</span>
                           {(phones ?? []).filter((ph) => (isDriver ? ph.driver_id : ph.monitor_id) === p.id).map((ph) => (
                             <form key={ph.id} action={revokeDevice} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                               <input type="hidden" name="id" value={ph.id} />
-                              <span className="bt-chip busy" title={ph.label ?? "Teléfono"}><Icon name="phone" size={12} /> {isDriver ? "App" : "Página"} · {ago(ph.last_seen_at)}</span>
-                              <button type="submit" className="bt-btn-ghost danger" style={{ padding: "4px 8px", fontSize: 12 }} title="Cerrar la sesión de este teléfono">Cerrar sesión</button>
+                              <span className="bt-chip busy" title={ph.label ?? tx("Teléfono", "Phone")}><Icon name="phone" size={12} /> {isDriver ? "App" : tx("Página", "Page")} · {ago(ph.last_seen_at)}</span>
+                              <button type="submit" className="bt-btn-ghost danger" style={{ padding: "4px 8px", fontSize: 12 }} title={tx("Cerrar la sesión de este teléfono", "Sign out this phone")}>{tx("Cerrar sesión", "Sign out")}</button>
                             </form>
                           ))}
                         </div>
-                        {p.status === "active" ? <span className="bt-chip go">Activo</span> : <span className="bt-chip stop">Suspendido</span>}
+                        {p.status === "active" ? <span className="bt-chip go">{tx("Activo", "Active")}</span> : <span className="bt-chip stop">{tx("Suspendido", "Suspended")}</span>}
                         <StatusButton table={noun} id={p.id} status={p.status} />
                       </div>
                     );

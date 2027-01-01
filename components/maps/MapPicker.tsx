@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { useTx } from "@/components/lang";
 import { useEffect, useRef, useState } from "react";
 import { addTiles, DEFAULT_CENTER, loadLeaflet, pinIcon } from "@/lib/leaflet";
 import { Icon } from "@/components/brand";
@@ -25,6 +26,7 @@ export default function MapPicker({
   kind?: "home" | "school";
   height?: number;
 }) {
+  const tx = useTx();
   const el = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<[number, number] | null>(lat != null && lng != null ? [lat, lng] : null);
 
@@ -71,10 +73,10 @@ export default function MapPicker({
         <Icon name="pin" size={14} />
         {pos ? (
           <span>
-            Marcado en <span className="mono">{pos[0]}, {pos[1]}</span>. Arrastra la marca para ajustarla.
+            {tx("Marcado en ", "Marked at ")}<span className="mono">{pos[0]}, {pos[1]}</span>{tx(". Arrastra la marca para ajustarla.", ". Drag the mark to adjust it.")}
           </span>
         ) : (
-          <span>Toca en el mapa {kind === "home" ? "donde debe parar el bus para este niño" : "donde está el colegio"}.</span>
+          <span>{tx("Toca en el mapa ", "Tap on the map ")}{kind === "home" ? tx("donde debe parar el bus para este estudiante", "where the bus should stop for this student") : tx("donde está el colegio", "where the school is")}.</span>
         )}
       </div>
     </div>
