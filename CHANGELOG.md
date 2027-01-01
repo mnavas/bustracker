@@ -7,6 +7,7 @@
   **Ajustes** has a card with both apps and a QR to scan.
 - **Maps showed "403 Access blocked"** instead of streets, since 0.3.0. OpenStreetMap needs to know which site
   asks: now it gets the server's address, and nothing else of the link.
+- **Driver app 1.2.2: update if you have 1.2.1.** With the phone locked, the bus stood still on the map until the app was opened.
 - The alert switches on the families' account page are drawn whole again.
 
 ## 0.3.0 — 2026-12-28 · Seen by a person
